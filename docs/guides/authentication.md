@@ -170,6 +170,8 @@ The guest needs a current share at a location your company token can reach. Use 
 
 Re-minting replaces only that guest session at your company; it leaves any primary-tenant or direct KISS sign-in alone. Clear the access bundle on `401` and refresh it whenever the device comes online so it can pick up ended shares.
 
+Honor `access_expires_at` on each unit and gate before an offline tap. A time-limited share can set this deadline even at a facility that normally uses the default offline timer.
+
 ## Rate limits
 
 Some requests are subject to rate limits. See **[Rate limits](/guides/rate-limits)** for how throttling works (`429` responses) and what is throttled today.
