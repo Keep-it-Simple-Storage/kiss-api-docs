@@ -62,7 +62,7 @@ const META = {
   'v2.auth.tenant-tokens.store': {
     summary: 'Sign a tenant in',
     description:
-      "Exchange your company API token plus the tenant's ID in your own system (`external_tenant_id`, the same value `GET /tenants` returns) for a short-lived access token scoped to that tenant. Your app sends it as `Authorization: Bearer <token>` on `GET /access` and hands it to the lock SDK, so your users never see a KISS login screen on top of your own. The token lasts 15 minutes, and minting again replaces the tenant's previous token, so a tenant holds one at a time. KISS can end it early when the tenant's access ends. Needs the `tenants:auth` scope.",
+      "Exchange your company API token and the tenant's `external_tenant_id` for a 15-minute tenant session limited to your company. Send it as `Authorization: Bearer <token>` on `GET /access` and pass it to the lock SDK. Minting again replaces only the previous session for this tenant at your company. Requires the `tenants:auth` scope.",
   },
   'v2.vendor.companies.index': {
     summary: 'List companies that enabled you',
