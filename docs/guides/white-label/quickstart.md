@@ -39,6 +39,9 @@ The tenant app does four things:
 | Fetch the user's access | <Method m="get" /> [`/access`](/reference/v-2-access) | The user's units, NFC keys, entry points, and timezone: everything to operate offline. |
 | Report a lock tap | <Method m="post" /> [`/locks/{lock}/logs`](/reference/v-2-locks-logs-store) | Record open/close success, failure, or blocked. |
 | Report an entry-point tap | <Method m="post" /> [`/entry-points/{id}/logs`](/reference/v-2-entry-points-logs-store) | Record a gate or door tap. |
+| Share a unit with a guest | <Method m="post" /> `/units/{unit_id}/grants` | Add a guest by name and phone, as the unit's primary tenant. See [Guests](#guests). |
+| List a unit's guests | <Method m="get" /> `/units/{unit_id}/grants` | Every grant on the unit, so you can show and remove guests. See [Guests](#guests). |
+| Remove one guest | <Method m="delete" /> `/units/{unit_id}/grants/share/{share_id}` | Revoke one guest's access. See [Guests](#guests). |
 
 Each call links to its reference page; tenant sign-in is covered in [Authentication](/guides/authentication). The access bundle is the heart of the integration, so it's detailed below.
 
@@ -122,10 +125,10 @@ Key things to build against:
 - **The lock `key` is encrypted and bound to the bearer token** that fetched it, so only the session that fetched it can unwrap it. Unwrap it with the SDK before tapping; see [The lock SDK](#the-lock-sdk).
 - **The `ETag` ignores the token.** It changes when the access data changes, not when the token does, so after you mint a new token a request with `If-None-Match` can answer `304` and leave you holding envelopes only the old token can unwrap. Keep each bundle with the token that fetched it, and fetch without `If-None-Match` after a token change if you want envelopes for the new one.
 - **Entry-point `zones` carry `access_start_time` / `access_end_time`** so the app can enforce access hours offline.
-- **`access_expires_at` is yours to enforce, and it is the one field you must not ignore.** When `offline_access_mode` is `server_expiry`, that timestamp is how long the cached decision may be trusted without talking to us. The lock is offline and cannot check it, so a cached key keeps physically working: if your app stops honouring the expiry, a tenant who stopped paying keeps opening the door. Refuse the tap yourself once it passes, and clear the cached key. `default` mode means no server-side expiry applies.
+- **`access_expires_at` is yours to enforce, and it is the one field you must not ignore.** When `offline_access_mode` is `server_expiry`, that timestamp is how long the cached decision may be trusted without talking to us. The lock is offline and cannot check it, so a cached key keeps physically working: if your app stops honouring the expiry, a tenant who stopped paying keeps opening the door. Refuse the tap yourself once it passes, and clear the cached key. `default` mode sends no expiry, so apply the 8-hour rule below instead.
 - **`zones` is the guest sharing section.** It is an empty array for an ordinary renter, and carries a shared zone with its own entry points and keys for someone given access to a zone rather than a unit.
 
-Because the response is self-contained and cached, the app keeps working with no connectivity after the first successful fetch. Cache the bundle as it arrives, with its envelopes still encrypted: unwrap a key only at tap time, and never persist the unwrapped key. The SDK has no notion of expiry or revocation and opens with whatever key it is handed, so a revoked grant stops working on a device only once the app re-fetches (or `access_expires_at` passes).
+Because the response is self-contained and cached, the app keeps working with no connectivity after the first successful fetch. Cache the bundle as it arrives, with its envelopes still encrypted: unwrap a key only at tap time, and never persist the unwrapped key. The SDK has no notion of expiry or revocation and opens with whatever key it is handed, so a revoked grant stops working on a device only once the app re-fetches (or `access_expires_at` passes). Stop using a cached key 8 hours after the last successful `GET /access` and refuse offline taps until the app fetches again; that is the rule the ONELock Access app follows, and it is what keeps a blocked tenant or a removed guest from opening the lock indefinitely on a phone that stays offline.
 
 :::note Machine schema in the reference
 `GET /access` is live in production and its contract is settled. Build against the shape above; its [API Reference](/reference/v-2-access) page mirrors the same endpoint.
@@ -180,6 +183,61 @@ The SDK opens NAC1080-based locks. ST25DV-based locks are not supported yet: a t
 :::info Access is by partnership agreement
 The SDK isn't on a public package registry. Once your partnership agreement with KISS is signed, we add your team to the private SDK repository as a GitHub collaborator or via a deploy key, and you install it as a normal git dependency, pinned to a release tag. **Reach out to your KISS contact (or [dev@keepitsimplestorage.com](mailto:dev@keepitsimplestorage.com)) to get started.**
 :::
+
+## Guests
+
+A tenant can share one of their units with a guest (a partner, a colleague) who then opens it with their own phone. A guest's access follows the primary tenant's: if the primary is overlocked or moves out, the guest loses access too, and a move-out ([`DELETE /units/{unit_id}/tenancy`](/reference/v-2-units-tenancy-delete)) removes every guest on the unit at once.
+
+Guests are managed as the unit's primary tenant, with the tenant token your backend mints for them ([`POST /auth/tenant-tokens`](/guides/authentication#mint-a-tenant-token)). Your company token cannot list or remove guests itself. Keep these calls on your backend and never hand the primary's token to a guest: it reaches all of the primary's units. The token lasts 15 minutes and minting a new one replaces the old one, so mint it just before you call.
+
+### Share a unit
+
+```bash
+curl -X POST https://api-app.keepitsimplestorage.com/api/v2/units/$UNIT_ID/grants \
+  -H "Authorization: Bearer $PRIMARY_TENANT_TOKEN" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "role": "guest",
+    "scope": "inherited",
+    "first_name": "Anna",
+    "last_name": "Jansen",
+    "phone_country_code": "31",
+    "phone_number": "612345678",
+    "expires_at": "2026-12-20T18:00:00Z"
+  }'
+```
+
+- `role` must be `guest` and `scope` must be `inherited`. Anything else, or a token for someone who is not the unit's primary tenant, answers `403`.
+- KISS creates the guest from the name and phone, or reuses the person already on that phone. `first_name` and `last_name` take 3 to 25 characters. To share with someone KISS already knows, send `grantee_user_id` (their `tenant_id`) instead of the name and phone.
+- `expires_at` is optional and must be in the future.
+- `Idempotency-Key` is required.
+
+A successful share answers `201`. Store `data.share_id`, which you need to remove the guest, and the guest's `tenant_id` from `data.grants[0].grantee.id`.
+
+KISS texts the guest when they are added, using the location's share message (set per location in the admin portal). Its `{link}` placeholder points to the ONELock Access app, so replace it with a link to your own app if guests should land there.
+
+### List and remove guests
+
+<Method m="get" /> `/units/{unit_id}/grants`, with the same token, returns `data.shares`: one entry per grant, newest first, each with its `share_id` and the grant's `role`, `expires_at`, `revoked_at` and `grantee`. The list includes the primary's own `owner` grant and grants already revoked or expired, so filter on `role: guest` and a null `revoked_at` to show current guests.
+
+<Method m="delete" /> `/units/{unit_id}/grants/share/{share_id}`, with the same token and an `Idempotency-Key`, revokes that one guest. It takes effect on our side at once: the guest's next `GET /access` leaves the unit out, and if it was their last access their KISS sessions end. A key already cached on the guest's phone keeps opening the lock until the app refreshes or the 8-hour offline window runs out, so clear it in your app when you remove the guest.
+
+### Signing a guest in
+
+[`POST /auth/tenant-tokens`](/guides/authentication#mint-a-tenant-token) only finds primary tenants carrying your id, so it cannot sign a guest in. A guest signs in with a code KISS texts to the phone they were shared with:
+
+```bash
+curl -X POST https://api-app.keepitsimplestorage.com/api/v2/auth/otp \
+  -H "Content-Type: application/json" \
+  -d '{ "country_code": "31", "phone_number": "612345678" }'
+
+curl -X POST https://api-app.keepitsimplestorage.com/api/v2/auth/tokens \
+  -H "Content-Type: application/json" \
+  -d '{ "grant": "otp", "country_code": "31", "phone_number": "612345678", "otp": "123456" }'
+```
+
+The token in `data.token` works on `GET /access` and with the SDK like any tenant token, and the bundle holds only the units the guest has been given.
 
 ## Keep going
 

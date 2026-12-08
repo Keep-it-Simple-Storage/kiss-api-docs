@@ -97,8 +97,8 @@ Every event in your system maps to one call. You can mix two cadences: bulk-sync
 These endpoints set a unit's single **primary user** (its owner). The primary can also share access with **guests**, managed in the app or admin portal rather than through these tenancy endpoints. Guests come in two scopes: **inherited** (access follows the primary user's, the common case) and **direct** (independent, for a vendor or an auction winner). When you move the primary user out, inherited guests lose access automatically, so you never need to remove them first; direct guests persist until separately revoked.
 :::
 
-:::info Coming soon
-A bundle-grants API for managing guests programmatically exists but is behind a feature flag and is not in this reference yet. Ask your KISS contact if you need it enabled for your company.
+:::info Managing guests from your own app
+If you also build the tenant app, you can add, list, and remove a tenant's guests through the API, acting as the unit's primary tenant. See [Guests](/guides/white-label/quickstart#guests) in the app partner guide.
 :::
 
 :::note Phone number format
