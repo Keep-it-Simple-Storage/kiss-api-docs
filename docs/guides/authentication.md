@@ -153,8 +153,6 @@ Eight things to build against:
 - **`409 tenant_profile_ambiguous`** means two separate tenant accounts your token reaches carry that id, so there is no single person to sign in. Reconcile the duplicate ids on your side, or ask your KISS contact to merge the records. A tenant renting at several of your locations under one id is unaffected and signs in normally.
 - **What a primary session reaches.** Use it for `GET /access`, guest management on the tenant's own units, and SDK lock and entry-point logs at your company. It cannot make payments, switch accounts, or use the partner or manager endpoints.
 
-When company-bound sessions roll out, previously issued tenant tokens will return `401`. Mint a new token and fetch a new access bundle.
-
 | Status | Meaning |
 | --- | --- |
 | `403 Forbidden` | The token lacks the `tenants:auth` scope |

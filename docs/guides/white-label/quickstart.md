@@ -188,9 +188,9 @@ The SDK isn't on a public package registry. Once your partnership agreement with
 
 ## Guests
 
-A tenant can share one of their units with a guest (a partner, a colleague) who then opens it with their own phone. A guest's access follows the primary tenant's: if the primary is overlocked or moves out, the guest loses access too, and a move-out ([`DELETE /units/{unit_id}/tenancy`](/reference/v-2-units-tenancy-delete)) removes every guest on the unit at once.
+A tenant can share one of their units with a guest who opens it with their own phone. The inherited shares in this guide follow the primary tenant's access: an overlock blocks them, and a [move-out](/reference/v-2-units-tenancy-delete) revokes them.
 
-Guests are managed as the unit's primary tenant, with the tenant token your backend mints for them ([`POST /auth/tenant-tokens`](/guides/authentication#mint-a-tenant-token)). Your company token cannot list or remove guests itself. Keep these calls on your backend and never hand the primary's token to a guest: it reaches all of the primary's units. The token lasts 15 minutes and minting a new one replaces the old one, so mint it just before you call.
+Manage guests using the unit owner's [primary tenant token](/guides/authentication#mint-a-tenant-token). Your company token cannot list or remove guests. Keep the owner's token on your backend and never give it to a guest. It lasts 15 minutes and minting a replacement ends the previous primary session for that company and tenant.
 
 ### Share a unit
 
@@ -215,31 +215,21 @@ curl -X POST https://api-app.keepitsimplestorage.com/api/v2/units/$UNIT_ID/grant
 - `expires_at` is optional and must be in the future.
 - `Idempotency-Key` is required.
 
-A successful share answers `201`. Store `data.share_id`, which you need to remove the guest, and the guest's `tenant_id` from `data.grants[0].grantee.id`.
+A successful share answers `201`. Store `data.share_id` to remove the guest later. To get the guest's KISS `tenant_id`, list the unit's grants and read `grantee.id` from the grant with that `share_id`.
 
 KISS texts the guest when they are added, using the location's share message (set per location in the admin portal). Its `{link}` placeholder points to the ONELock Access app, so replace it with a link to your own app if guests should land there.
 
 ### List and remove guests
 
-<Method m="get" /> `/units/{unit_id}/grants`, with the same token, returns `data.shares`: one entry per grant, newest first, each with its `share_id` and the grant's `role`, `expires_at`, `revoked_at` and `grantee`. The list includes the primary's own `owner` grant and grants already revoked or expired, so filter on `role: guest` and a null `revoked_at` to show current guests.
+<Method m="get" /> `/units/{unit_id}/grants`, with the same token, returns `data.shares`: one entry per grant, newest first, each with its `share_id` and `grants`. To show current guests, select grants with `role: guest`, a null `revoked_at`, and an `expires_at` that is either null or in the future.
 
-<Method m="delete" /> `/units/{unit_id}/grants/share/{share_id}`, with the same token and an `Idempotency-Key`, revokes that one guest. It takes effect on our side at once: the guest's next `GET /access` leaves the unit out, and if it was their last access their KISS sessions end. A key already cached on the guest's phone keeps opening the lock until the app refreshes or the 8-hour offline window runs out, so clear it in your app when you remove the guest.
+<Method m="delete" /> `/units/{unit_id}/grants/share/{share_id}`, with the same token and an `Idempotency-Key`, revokes that share. The guest's next `GET /access` no longer includes the unit. If no eligible shares remain, the session returns `401`. Clear the guest's cached bundle on removal or refresh; honor any `access_expires_at` deadline and the default offline window on the device.
 
 ### Signing a guest in
 
-[`POST /auth/tenant-tokens`](/guides/authentication#mint-a-tenant-token) only finds primary tenants carrying your id, so it cannot sign a guest in. A guest signs in with a code KISS texts to the phone they were shared with:
+After your app authenticates the guest, [mint a guest token](/guides/authentication#mint-a-guest-token) on your backend. Send the guest's KISS `tenant_id` as the only selector. KISS does not text a sign-in code; the invitation text sent when the share was created is separate.
 
-```bash
-curl -X POST https://api-app.keepitsimplestorage.com/api/v2/auth/otp \
-  -H "Content-Type: application/json" \
-  -d '{ "country_code": "31", "phone_number": "612345678" }'
-
-curl -X POST https://api-app.keepitsimplestorage.com/api/v2/auth/tokens \
-  -H "Content-Type: application/json" \
-  -d '{ "grant": "otp", "country_code": "31", "phone_number": "612345678", "otp": "123456" }'
-```
-
-The token in `data.token` works on `GET /access` and with the SDK like any tenant token, and the bundle holds only the units the guest has been given.
+Use `data.token` with `GET /access` and the SDK. The bundle covers the guest's current shares and associated gates, not their own rentals. The guest token cannot add or remove shares.
 
 ## Keep going
 
