@@ -31,6 +31,8 @@ The tenant app does four things:
 3. **Open the lock.** The `key` on each lock is an **encrypted envelope**, not a usable key. Unwrap it with the KISS SDK, then hand the unwrapped key back to the SDK, which talks to the offline lock during a tap.
 4. **Report activity.** After each tap (success, failure, or blocked), report it back through the logs endpoints so managers and support see real lock activity.
 
+If the user is signing in as a guest, [mint a guest token](/guides/authentication#mint-a-guest-token) instead. It works with the same access bundle and SDK without a KISS text code.
+
 ## Endpoints
 
 | When | Call | What it does |

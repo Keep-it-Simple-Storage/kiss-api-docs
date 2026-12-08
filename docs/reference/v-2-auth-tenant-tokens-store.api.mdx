@@ -1,11 +1,11 @@
 ---
 id: v-2-auth-tenant-tokens-store
-title: "Sign a tenant in"
-description: "Exchange your company API token and the tenant's `external_tenant_id` for a 15-minute tenant session limited to your company. Send it as `Authorization: Bearer <token>` on `GET /access` and pass it to the lock SDK. Minting again replaces only the previous session for this tenant at your company. Requires the `tenants:auth` scope."
-sidebar_label: "Sign a tenant in"
+title: "Sign a tenant or guest in"
+description: "Use your company API token with the `tenants:auth` scope. Send exactly one selector: `external_tenant_id` for a primary tenant, or `tenant_id` from `grantee.id` in a unit grant listing for a guest with a current share at a location your token can reach. The session lasts 15 minutes. Guests only get their shared units and associated entry points; no KISS sign-in code is sent."
+sidebar_label: "Sign a tenant or guest in"
 hide_title: true
 hide_table_of_contents: true
-api: eJztV9tu20YQ/ZXBvOSFlhw3fihRtHAuLYy0qWE5BQpBsMbkiNyY3GV2h7JVQf9ezJKSZUlOAjRI+1A9SOJeZud2zh4u0TXsSYyz5zmmOD8ZUCvlQNiSlSNxt2zDIIjzjAkKFQHTMZ61UuIkQc8fWw7y0uULTJfx0XjOMRXfcoKZs8JWdIqapjJZPGf4ITirYyEruSb9J4uGMUV384EzwQQbr16J4aCzfC/sLVXXnVPXJt/aE8QbW2CCNd3/yraQEtOT09PVKtlyZ3zIxiRBMVKpkZHGdxVnrjTiyy4uXK06O6FxNnTOnBwf60/OIfOm0XgwxTPozAJlGYcAMW1w41qbgziQksGE0BpbQObqhuwigTlVJoeZ8/D8FGpjW+EwgN+MFV3muako4wDOVguQkmS981mAxvPcuDZA4BCMs9GKHtJ5MYAR2xyMAAWYaq2cN3/F3Kfwksmzhx+iiz9OwVmY/vLmCoad69MEWmsECq/h1GSp4JqtJEA2h9Hrt1C57DY+sBW/gMYZK1C5ojC2GOBXK3rNIVDB+5VeJZiTfIGFGOHB/XzfGM/hmuTgdBvYf978oS5cJf3AgYmZ8UGuLdWHpyt6enanl02O/TmPrG7bmOzu6ZLxKPQ+0MkqwZofJZS8pwUmaITrcNDb2tjzbvI4Iu/hgfLcaMGp6sdmVAXedWdd3b6WvQeTDm8vjp/vQ+y9VV5iK9pQnH+DRkt2PHjjvfPg5uznhu8Ge2VZG9pE8d0houhR3FPEnZHStRLBO+3QG1INdAohcw1/E0B9Lo4X+3G8c2vGy8h7w6GjqOk+zU6BBEhZI7oNC9f6PnjPlJUc/hMxfr8f4597nkLtPGukFpxds22s4dPhJxDiBeD1CgDrIBhbVLyhbnFK/jKAaeZynuqivhGuG+9mpuJrqm9M0bo2TL8Rv6onX57Dfv06lScn+6n8Q++6rv6sKPq30Bu24Ztg9CUcOmQXtTkLmYpz2JoANwPtC5gZrvKuA2bdqvkmXq3YAyVePL6gvoxtV08nvg8gpn61F/F9VpItuIPcmnfOLs77ptY7/EE0PAuH0avSguD56VEnUdZNv27fytRGOKqc7WP+kQSJnjUUgu7v5VNUHaPXbx8UEhVk7J5O4qfEkQkbjSY7rl52uQ2fZOGapXSqkBsXYhuSKk0c6rLhI7WMCQb2c9bOGi+x9RWmWIo0IR0OqTFH1DSDW+bGSDB1U7Gqayp4kLla54fzk70OvPAub7P4sJqo/az1RhbxgAgVxnQ82Z4axdGwwdI2RNQZ9bIfx5tYEEz6Pz87X6s0wk2vROwrNC8fBP+be1LnnxLoW3Ri7MzF03u1/fZ8NIp9eMkz9mwzbWXNVxfrgfCvtHx+vRoyRXFXLrZ5VKDKzUHAWOGie50J0AYewDvmHMhuFnY4jVQsoLT8E7xyVijruyI657mJBKG1rikSUifNcGQKC7RuJWN3XV0+ENv/APyqAOx7V/hehk1FxkapruBa9mAco27RpY/gOEmwVMymY1wubyjwe1+tVjr8sWWvGJokOCdv6KbqYJRgyZTrS8B4ibe8wBRfdVU9uupk95yqNnL37tW1StY7zrKMG/nk2skWrVz8PrpSBPav0nW8gtHTHSbxO0VM0MUui6COY0usyBZtvACxs6mfvwFcQJU9
+api: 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
 sidebar_class_name: "post api-method"
 info_path: reference/kiss-api-reference
 custom_edit_url: null
@@ -23,7 +23,7 @@ import Translate from "@docusaurus/Translate";
 <Heading
   as={"h1"}
   className={"openapi__heading"}
-  children={"Sign a tenant in"}
+  children={"Sign a tenant or guest in"}
 >
 </Heading>
 
@@ -37,7 +37,7 @@ import Translate from "@docusaurus/Translate";
 
 
 
-Exchange your company API token and the tenant's `external_tenant_id` for a 15-minute tenant session limited to your company. Send it as `Authorization: Bearer <token>` on `GET /access` and pass it to the lock SDK. Minting again replaces only the previous session for this tenant at your company. Requires the `tenants:auth` scope.
+Use your company API token with the `tenants:auth` scope. Send exactly one selector: `external_tenant_id` for a primary tenant, or `tenant_id` from `grantee.id` in a unit grant listing for a guest with a current share at a location your token can reach. The session lasts 15 minutes. Guests only get their shared units and associated entry points; no KISS sign-in code is sent.
 
 <Heading
   id={"request"}
