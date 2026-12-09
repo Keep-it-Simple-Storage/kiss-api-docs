@@ -173,14 +173,7 @@ An `entryPoint` ID that doesn't exist returns `404` with a generic not-found mes
 
 ### Rate limited
 
-**Error:**
-```json
-{
-  "message": "Too many attempts. Please try again in 60 seconds."
-}
-```
-
-**Fix:** You've exceeded the rate limit. Wait for the window to reset (the message states the delay) and retry. See [Rate limits](/guides/rate-limits) for what is throttled today.
+**Fix:** Wait at least the number of seconds in `Retry-After` before sending more requests against the same limit. If the header is absent, use exponential backoff with jitter. See [Rate limits](/guides/rate-limits) for the active limits.
 
 ---
 

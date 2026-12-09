@@ -233,7 +233,7 @@ If a company only enabled specific locations, your partner key behaves exactly l
 
 ## Rate limits
 
-Each company you act for has its own per-minute budget, the same as a per-company key would have for that company. Your key as a whole is also capped at that budget times the number of companies that have enabled you. Every request your key makes counts toward that cap, including requests that are refused because the company has not enabled you. Going over either limit answers `429`. See [Rate limits](/guides/rate-limits) for how throttling works.
+The per-company budget is keyed by your partner key and the `KISS-Company` header. Across companies, all keys issued to your partner share a cap based on its non-revoked company grants. The partner-wide cap also counts requests that reach it but are refused because the company has not enabled you. Either limit can return `429` with a `Retry-After` header. See [Rate limits](/guides/rate-limits) for the current budgets and retry guidance.
 
 ## Errors
 
@@ -242,9 +242,9 @@ Each company you act for has its own per-minute budget, the same as a per-compan
 | `401` | The partner key is missing, invalid, or has been revoked |
 | `403` | `KISS-Company` is missing from the request; the company named has not enabled you, has disabled you, or has been closed; or the key lacks the scope the call needs |
 | `404` | The unit or location is not reachable for that company, including a location the company did not allow, and a unit that belongs to a different company than the one named in `KISS-Company` |
-| `429` | You went over the per-company budget or the cap for your key as a whole |
+| `429` | You went over the per-company budget or the cap shared across all keys issued to your partner |
 
-403, 404 and 429 responses follow the standard envelope described in [Error handling](/guides/error-handling):
+Partner-wide `429` responses use the envelope below. Per-company throttle responses may contain only `message`. Use `Retry-After` for the wait time; see [Error handling](/guides/error-handling).
 
 ```json
 { "message": "...", "data": [], "meta": [] }
