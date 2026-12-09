@@ -15,13 +15,14 @@ When a request exceeds a limit, the API returns `429 Too Many Requests`. Read `R
 
 - Pause workers that share the affected request budget, not just the request that received the `429`.
 - If the header is absent, use bounded exponential backoff with jitter. Back off further if repeated attempts are throttled.
+- If you cannot tell which budget a partner request hit, pause the partner's workers across all of its keys and companies.
 - Do not parse the response message or retry in a tight loop.
 
 ## What is throttled today
 
 | Surface | Shared across | Limit |
 | --- | --- | --- |
-| All v2 routes, with a bearer credential | Requests using the same credential, including unit and tenant reads and writes | 120 requests per minute |
+| v2 requests with a bearer credential, except partner keys acting for a company | Requests using the same credential, including unit and tenant reads and writes | 120 requests per minute |
 | All v2 routes, without a bearer credential | Requests from the same IP address | 120 requests per minute |
 | Partner requests acting for a company | Requests using the same partner key for the company in `KISS-Company` | 120 requests per minute |
 | Partner requests across companies | All keys issued to the same partner, on routes that let the partner act for a company | 120 requests per minute times the number of non-revoked company grants, with a minimum of 120 |
