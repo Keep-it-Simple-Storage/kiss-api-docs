@@ -11,38 +11,30 @@ The KISS API may rate-limit requests to keep it fast and fair for everyone. Desi
 
 ## How throttling works
 
-When you exceed a limit, the API responds with `429 Too Many Requests`. The body is the standard envelope and tells you how long to wait:
+When a request exceeds a limit, the API returns `429 Too Many Requests`. Read `Retry-After` for the number of seconds to wait. For example, `Retry-After: 23` means affected workers should wait at least 23 seconds before sending more requests.
 
-```json
-{ "message": "Too many attempts. Please try again in 60 seconds." }
-```
-
-Treat `429` as a normal, recoverable signal, not an error to surface to users:
-
-- Wait for the window to reset (the message states the delay), then retry.
-- Use **exponential backoff with jitter** for repeated `429`s.
-- Never retry in a tight loop.
+- Pause workers that share the affected request budget, not just the request that received the `429`.
+- If the header is absent, use bounded exponential backoff with jitter. Back off further if repeated attempts are throttled.
+- If you cannot tell which budget a partner request hit, pause the partner's workers across all of its keys and companies.
+- Do not parse the response message or retry in a tight loop.
 
 ## What is throttled today
 
-| Surface | Scope | Limit |
+| Surface | Shared across | Limit |
 | --- | --- | --- |
-| Authentication (token requests, `POST /auth/tokens`) | Per IP address | 5 attempts per minute |
-| Tenant sign-in (`POST /auth/tenant-tokens`) | Per API token | 120 requests per minute |
+| v2 requests with a bearer credential, except partner keys acting for a company | Requests using the same credential, including unit and tenant reads and writes | 120 requests per minute |
+| All v2 routes, without a bearer credential | Requests from the same IP address | 120 requests per minute |
+| Partner requests acting for a company | Requests using the same partner key for the company in `KISS-Company` | 120 requests per minute |
+| Partner requests across companies | All keys issued to the same partner, on routes that let the partner act for a company | 120 requests per minute times the number of non-revoked company grants, with a minimum of 120 |
+| Token exchange (`POST /auth/tokens`) | Requests from the same IP address, in addition to the shared v2 limit | 10 attempts per minute |
 
-Other surfaces (unit writes and reads) are **not** separately rate-limited today, but that may change. Build your client to handle `429` everywhere regardless, and keep reads cheap with `ETag` / `If-None-Match`.
+The per-company budget is how the shared v2 limit is applied to a partner key acting for a company; it is not an extra allowance. See [One key for many companies](/guides/partner-keys) for details.
 
-::::note Partner keys
-A partner key gets a separate budget for each company named in its `KISS-Company` header, the same as if you held a per-company key for each one. See [One key for many companies](/guides/partner-keys).
-::::
-
-:::info Coming soon
-Throttling on writes and reads, plus the exact counts and windows, is a product decision in progress and will be published here (and in the [API Reference](/reference/kiss-api-reference)) once locked. Design for retries and treat `429` as the contract.
-:::
+Some authentication and lock provisioning routes have additional, stricter limits.
 
 ## Staying well under the limits
 
-- **Cache reads** with `ETag` / `If-None-Match`. A `304 Not Modified` is cheap and avoids re-downloading unchanged data.
+- **Use conditional reads** with `ETag` / `If-None-Match`. A `304 Not Modified` avoids re-downloading unchanged data, but the request still counts toward the rate limit.
 - **Batch unit updates** through `PATCH /units` (bulk) instead of many per-unit calls.
 - **Schedule full reconciliations off-peak**; use targeted events (assign/remove primary user, fact patches) the rest of the time.
 - **Reuse one token per integration** rather than minting many. For tenant sign-in, hold each tenant's token until it expires instead of minting one per request.
