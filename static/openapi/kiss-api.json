@@ -349,18 +349,46 @@
           "Auth"
         ],
         "requestBody": {
+          "description": "Send exactly one of `external_tenant_id` or `tenant_id`.",
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StoreTenantTokenRequest"
+                "type": "object",
+                "properties": {
+                  "external_tenant_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "The primary tenant ID in your system.",
+                    "example": "S365-8841"
+                  },
+                  "tenant_id": {
+                    "type": "string",
+                    "pattern": "^[0-7][0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{25}$",
+                    "description": "The KISS guest ULID from `grantee.id` on a unit grant.",
+                    "example": "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+                  }
+                },
+                "oneOf": [
+                  {
+                    "required": [
+                      "external_tenant_id"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "tenant_id"
+                    ]
+                  }
+                ]
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "A tenant-scoped access token, valid for 15 minutes, plus the tenant it belongs to. Minting replaces the tenant's previous token, so a tenant holds one at a time. Send it as `Authorization: Bearer <token>` on `GET /access` and hand it to the lock SDK.",
+            "description": "A tenant access token valid for 15 minutes. `external_tenant_id` starts a primary session for the issuing company, with access, unit grants and SDK logging. `tenant_id` starts a guest session with access and SDK logs only for currently shared units and their gates at locations the company token reaches. Reissuing replaces only the previous session of the same mode for that tenant and company. Authenticate the user in your own app first; no KISS OTP is used.",
             "content": {
               "application/json": {
                 "schema": {
@@ -388,10 +416,43 @@
                               "type": "string"
                             },
                             "first_name": {
-                              "type": "string"
+                              "type": "string",
+                              "nullable": true
                             },
                             "last_name": {
-                              "type": "string"
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "email": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "company": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "code": {
+                                  "type": "string",
+                                  "nullable": true
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name",
+                                "code"
+                              ],
+                              "nullable": true
+                            },
+                            "permissions": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
                             }
                           },
                           "required": [
@@ -449,7 +510,7 @@
             }
           },
           "404": {
-            "description": "No tenant carries that `external_tenant_id` at a location your token reaches.",
+            "description": "No matching primary tenant, or no eligible guest with an active unit share in the issuing company at a live location the company token reaches.",
             "content": {
               "application/json": {
                 "schema": {
@@ -492,8 +553,8 @@
             "$ref": "#/components/responses/ValidationException"
           }
         },
-        "summary": "Sign a tenant in",
-        "description": "Exchange your company API token plus the tenant's ID in your own system (`external_tenant_id`, the same value `GET /tenants` returns) for a short-lived access token scoped to that tenant. Your app sends it as `Authorization: Bearer <token>` on `GET /access` and hands it to the lock SDK, so your users never see a KISS login screen on top of your own. The token lasts 15 minutes, and minting again replaces the tenant's previous token, so a tenant holds one at a time. KISS can end it early when the tenant's access ends. Needs the `tenants:auth` scope."
+        "summary": "Sign a tenant or guest in",
+        "description": "Use your company API token with the `tenants:auth` scope. Send exactly one selector: `external_tenant_id` for a primary tenant, or `tenant_id` from `grantee.id` in a unit grant listing for a guest with a current share at a location your token can reach. The session lasts 15 minutes. Guests only get their shared units and associated entry points; no KISS sign-in code is sent."
       }
     },
     "/health": {

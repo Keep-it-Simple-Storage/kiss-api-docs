@@ -1,11 +1,11 @@
 ---
 id: v-2-auth-tenant-tokens-store
-title: "Sign a tenant in"
-description: "Exchange your company API token plus the tenant's ID in your own system (`external_tenant_id`, the same value `GET /tenants` returns) for a short-lived access token scoped to that tenant. Your app sends it as `Authorization: Bearer <token>` on `GET /access` and hands it to the lock SDK, so your users never see a KISS login screen on top of your own. The token lasts 15 minutes, and minting again replaces the tenant's previous token, so a tenant holds one at a time. KISS can end it early when the tenant's access ends. Needs the `tenants:auth` scope."
-sidebar_label: "Sign a tenant in"
+title: "Sign a tenant or guest in"
+description: "Use your company API token with the `tenants:auth` scope. Send exactly one selector: `external_tenant_id` for a primary tenant, or `tenant_id` from `grantee.id` in a unit grant listing for a guest with a current share at a location your token can reach. The session lasts 15 minutes. Guests only get their shared units and associated entry points; no KISS sign-in code is sent."
+sidebar_label: "Sign a tenant or guest in"
 hide_title: true
 hide_table_of_contents: true
-api: eJztWNtuGzcQ/ZUBX9oCa8lxk4cuihbOpYWRNjUipUBhCBa9O9plvEtuOLOyVUH/XgxJ2bo5MdAg7UP8YEu8DOfMzDkceqlch16zcfasVLmanwx0z/WA0WrLR+yu0dKA2HlUmWJdkcov1GnPtZpkyuOHHomfu3Kh8mX4ajyWKmffY6YKZxkty5TuusYU4Zzhe3JWxqiosdXyiRcdqly5q/dYsMpU58UrNkgyi7eM3urmMjp1acqNPcTe2EplqtW3v6GtuFb5ybNnq1W24c7FIRuTTLHhRoyMBN84zIwF8duIS61W0Q51zlJ05uT4WP6USIU3neBRuTqFFC8qXIcl6KJAIgjRy2CuG1PCzHl48gxaY3tGyqBregKuMW0Fw3CFjbOV7BvA78aysRV47Bpd4ObSbwg6j3Pj+rsjyIFeG6pdUxI4i6BZRk2LAxihLeUITTCV7Dlv/g7ZyOE5ao8efgymfpqCszD99dUYhhHFFLQtodZxP7vgSOOKaxi9fD1Qny3LLRLpCvdTu8pUqfkRFgKAg/vxtjMe6VLzweme0H/a/KGyW2Vp4MDEzHjiS6vbw9ONfnh2p3hNqdI5W1Y3bUx298RgbEFPQCerTLW4FVDtvV6oTBnGlg562xp7FiePA9Xuv+iyNJJw3aSxmW4Id91ZZzflMnkwiQR7evxkn1PvrAgRWpaCwvILFFq248Er750HN0c/N3gz2EvL2tAdiu8PKUPh2k7bRWQq3BiuXc+BRNNIWMoF6BSCdnwRQn0Kx9N9HG/cWl4K7b0JeqQZpvu6Oo2y07joNixc7xN4j7qokf4XGH/Yx/jXnqfQOo+C1AY9TRGQHD4MP4gx1+gRDIF1QMZWDQIhkcSDndwBPIBp4UqcyqJUCJeddzPT4KVur0zVu56mX0hfxZPHxzCtX4fy5GQ/lH/KlRfzj8Ki/4q9tEnfTAVf6NAhu6wtkbVpsISNCXAzkLqAmcGmjBUwi6vmd3glY/eSeL59QT1ObVcPBz4BCKFf7SG+LWptK4yUW+vO6flZKuqdjuMbgrOXYBJD3Y0FWhBjC98eLmvZSbpFAdtj6hGShE3BI/fe0nehz9FAtfN81Jj5TjcEqUMKfYTm5MoAAvd01wGhLenfdip0oFUJvAxQ5RYksDhHD4QIGl6fjUbQuMqIfx5R6A7sOsn4OjoDGEvoAgi5d2mrm5OT29Sy6Uob+7kat+BaoS2kBg61bxZwU6PdNpyCLNEbwBvEkj56x7TItZOGv3MUSKalcVZDWTbcav5Vpgj9HIU3F0vV+0blqmbuKB8OdWeOdNcNrhE7w2TarkF5LOgKB4VrZX44P9nj17l3ZV+EL6uJ2C96b3gRDghCgCq/mGxOjcIo3SnFpgCIM+JlGldXoUxUlj784nwrjZ+6Y0JQNhGet/fvl1e3Wpx/6L2xIZbGzlw4PT0eQobE9lucoUdbCFElXhHrAfjj2hD49WooRKNiutCWnTOW5eYhBmMZq/g6IynbmFmI1RAWRhaFi4ZBLp2f4YWzrAuOhRuc89gF+ZNctzrIbWw81chU9r4Ajd11dXkv21/l5au8PFpeEjMZb3nYNdrY8MwS6VgmqblQskWWbonNJFO1KFJ+oZbLK034zjerlQx/6NGLQkwyNdfe6KsmikSmatSlPOAuluoaFypXL2LNHo3jkykUlNy7u23HKlvvOC0K7Pijaycbonn+x2gs+pL+79GG9kl5faOy8DtXKlMucChIVhhbqkbbqg/Ni4o25ecf+kgmYg==
+api: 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
 sidebar_class_name: "post api-method"
 info_path: reference/kiss-api-reference
 custom_edit_url: null
@@ -23,7 +23,7 @@ import Translate from "@docusaurus/Translate";
 <Heading
   as={"h1"}
   className={"openapi__heading"}
-  children={"Sign a tenant in"}
+  children={"Sign a tenant or guest in"}
 >
 </Heading>
 
@@ -37,7 +37,7 @@ import Translate from "@docusaurus/Translate";
 
 
 
-Exchange your company API token plus the tenant's ID in your own system (`external_tenant_id`, the same value `GET /tenants` returns) for a short-lived access token scoped to that tenant. Your app sends it as `Authorization: Bearer <token>` on `GET /access` and hands it to the lock SDK, so your users never see a KISS login screen on top of your own. The token lasts 15 minutes, and minting again replaces the tenant's previous token, so a tenant holds one at a time. KISS can end it early when the tenant's access ends. Needs the `tenants:auth` scope.
+Use your company API token with the `tenants:auth` scope. Send exactly one selector: `external_tenant_id` for a primary tenant, or `tenant_id` from `grantee.id` in a unit grant listing for a guest with a current share at a location your token can reach. The session lasts 15 minutes. Guests only get their shared units and associated entry points; no KISS sign-in code is sent.
 
 <Heading
   id={"request"}

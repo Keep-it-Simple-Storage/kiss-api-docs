@@ -144,20 +144,31 @@ curl -X POST https://api-app.keepitsimplestorage.com/api/v2/auth/tenant-tokens \
 
 Eight things to build against:
 
-- **The token lasts 15 minutes, and a tenant holds one at a time.** It carries the tenant's own authority, nothing of yours. Minting again *is* the refresh, and it ends the tenant's previous token, so mint once per sign-in and share it across that tenant's requests rather than minting per device or per request. Its lifetime is independent of whatever session your own app keeps for that user.
+- **The token lasts 15 minutes.** Minting again refreshes the session and replaces the previous token for this tenant at your company. It does not end sessions at other companies or the tenant's direct KISS sign-in. Mint once per sign-in rather than per device or request.
 - **What the expiry is for.** It limits how long a token that leaks (a log, a stale cache) can fetch new data. It is not what decides whether a tenant may open a lock: that is re-evaluated server-side on every `GET /access`, so a tenant who has moved out or fallen behind gets an empty bundle no matter how fresh their token is. A short lifetime therefore costs you a re-mint, not access.
 - **The token string and the access bundle it fetched are a pair.** The lock keys in `GET /access` are encrypted against the token that requested them, so the SDK needs that same string to unwrap a key — including after the token has expired for API calls, which is what makes an offline tap work hours later. A bundle without its token cannot be used.
-- **KISS can end the session early.** The token stops working before its 15 minutes when the tenant moves out of their last unit, their account is archived or deactivated, or KISS support ends their sessions. Calls then answer `401`; mint again if the tenant should still be signed in (someone with no unit gets an empty bundle). Keys already on the device keep opening locks offline until it next reaches KISS, so drop the stored bundle when a call answers `401`.
+- **KISS can end the session early.** A token can stop working when the tenant loses their last access at your company, their account is archived or deactivated, or KISS support ends their sessions. On `401`, drop the stored access bundle and mint again if the tenant should still be signed in.
 - **`tenants:auth` is a separate scope.** Neither `tenants:read`, `tenants:write`, nor the unit scopes imply it, so a token that already syncs units cannot sign a tenant in until you add it explicitly. Tokens issued before it existed do not carry it — create a new one, or ask KISS to add it.
-- **The tenant must already exist in KISS and carry your id.** An id your token cannot reach — another company, a location outside a location-scoped token, an archived account, or an id KISS has never seen — answers `404`. Attach your id to an account that has none with [`PATCH /tenants/{tenant_id}`](/reference/v-2-tenants-patch) first.
+- **For a primary tenant, KISS must already have your external id.** An id your token cannot reach answers `404`. Attach your id to the primary tenant with [`PATCH /tenants/{tenant_id}`](/reference/v-2-tenants-patch) before signing them in.
 - **`409 tenant_profile_ambiguous`** means two separate tenant accounts your token reaches carry that id, so there is no single person to sign in. Reconcile the duplicate ids on your side, or ask your KISS contact to merge the records. A tenant renting at several of your locations under one id is unaffected and signs in normally.
-- **What the session reaches.** It is the tenant's own session for reading access and opening locks: `GET /access`, their own units and entry points, and the log endpoints. It is deliberately *not* allowed to make a payment (`POST /units/{unit_id}/payments` answers `403`), cannot switch to another tenant account, and reaches nothing on the partner or manager surface.
+- **What a primary session reaches.** Use it for `GET /access`, guest management on the tenant's own units, and SDK lock and entry-point logs at your company. It cannot make payments, switch accounts, or use the partner or manager endpoints.
 
 | Status | Meaning |
 | --- | --- |
 | `403 Forbidden` | The token lacks the `tenants:auth` scope |
-| `404 Not Found` | No tenant with that `external_tenant_id` at a location your token reaches |
+| `404 Not Found` | No eligible tenant or guest matches at a location your token reaches |
 | `409 Conflict` | That id answers for more than one tenant your token can reach |
+| `422 Unprocessable Content` | Supply exactly one of `external_tenant_id` or `tenant_id` |
+
+### Mint a guest token
+
+After your app authenticates the guest, call the same `POST /auth/tenant-tokens` from your backend with your company token and `{"tenant_id":"<guest grantee.id>"}`. Read `grantee.id` from the guest's entry in the unit grant listing. Do not send `external_tenant_id` in this request. KISS does not send a sign-in code.
+
+The guest needs a current share at a location your company token can reach. Use the returned token to fetch `GET /access` and send SDK activity logs. The bundle includes only the units currently shared with that guest and their gates at locations the token can reach. It does not include units the guest rents themselves. A guest token cannot manage shares.
+
+Re-minting replaces only that guest session at your company; it leaves any primary-tenant or direct KISS sign-in alone. Clear the access bundle on `401` and refresh it whenever the device comes online so it can pick up ended shares.
+
+Honor `access_expires_at` on each unit and gate before an offline tap. A time-limited share can set this deadline even at a facility that normally uses the default offline timer.
 
 ## Rate limits
 
@@ -166,5 +177,5 @@ Some requests are subject to rate limits. See **[Rate limits](/guides/rate-limit
 ## Best practices
 
 - **Store partner tokens securely.** Environment variables or a secrets manager, never source code. Use separate tokens per environment, and scope a test token to your test location so it cannot reach production.
-- **A tenant token is valid for 15 minutes, one per tenant.** Minting again is the refresh and replaces the previous token; there is no refresh-token exchange.
+- **A tenant token is valid for 15 minutes.** Minting again replaces the previous token for the same tenant, company, and session type. There is no refresh-token exchange.
 - **Keep tenant tokens on the device.** Server-side operations use partner API tokens.

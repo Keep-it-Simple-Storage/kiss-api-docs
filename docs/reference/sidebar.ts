@@ -13,7 +13,7 @@ const sidebar: SidebarsConfig = {
         {
           type: "doc",
           id: "reference/v-2-auth-tenant-tokens-store",
-          label: "Sign a tenant in",
+          label: "Sign a tenant or guest in",
           className: "api-method post",
         },
       ],
