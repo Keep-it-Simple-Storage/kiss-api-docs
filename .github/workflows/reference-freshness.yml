@@ -1,0 +1,45 @@
+name: Reference freshness
+
+on:
+  pull_request:
+    paths:
+      - scripts/sync-openapi.mjs
+      - scripts/sync-openapi.test.mjs
+      - scripts/check-reference-fields.mjs
+      - scripts/check-reference-fields.test.mjs
+      - openapi/**
+      - static/openapi/**
+      - package.json
+      - .github/workflows/reference-freshness.yml
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fixture-tests:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm run test:sync
+      - run: npm run check:api:fields
+      - name: Match the reference and download
+        run: cmp openapi/kiss-api.json static/openapi/kiss-api.json
+
+  freshness:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm run sync:api:strict
+      - name: Fail when the committed reference is stale
+        run: git diff --exit-code -- openapi/kiss-api.json static/openapi/kiss-api.json
