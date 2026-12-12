@@ -32,7 +32,7 @@ curl -i $KISS_BASE/health
 ## 2. Per-company key: read your units
 
 ```bash
-curl "$KISS_BASE/units?per_page=5" \
+curl -i "$KISS_BASE/units?per_page=5" \
   -H "Authorization: Bearer $KISS_TOKEN"
 ```
 
@@ -43,7 +43,7 @@ A `200` with a `data` array, possibly empty for a new test company, proves the k
 Discovery takes the partner key and **no** `KISS-Company` header:
 
 ```bash
-curl $KISS_BASE/vendor/companies \
+curl -i $KISS_BASE/vendor/companies \
   -H "Authorization: Bearer $KISS_TOKEN"
 ```
 
@@ -54,7 +54,7 @@ Every other call adds the header:
 ```bash
 export KISS_COMPANY=01JATXQ1KZ7P4RN82VC9EWY30M
 
-curl "$KISS_BASE/units?per_page=5" \
+curl -i "$KISS_BASE/units?per_page=5" \
   -H "Authorization: Bearer $KISS_TOKEN" \
   -H "KISS-Company: $KISS_COMPANY"
 ```
@@ -76,7 +76,7 @@ export FIRST_CALL_KEY=$(uuidgen)
 Add the `KISS-Company` header only if you hold a partner key:
 
 ```bash
-curl -X POST $KISS_BASE/units \
+curl -i -X POST $KISS_BASE/units \
   -H "Authorization: Bearer $KISS_TOKEN" \
   -H "KISS-Company: $KISS_COMPANY" \
   -H "Content-Type: application/json" \
