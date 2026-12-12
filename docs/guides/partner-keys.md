@@ -260,17 +260,17 @@ Existing per-company keys keep working unchanged. Getting a partner key does not
 
 For each company:
 
-1. **Confirm the grant.** The company appears in `GET /vendor/companies`. Compare its `location_scoped` and `locations` with what your per-company key reaches. A per-company key may reach every location where the company only enabled some for you.
-2. **Compare scopes.** List the scopes on the company key in the company's **API** tab and check each against the partner key table above. `pms:*` scopes map to `units:read` and `units:write`. A company key with `tenants:auth` has no partner equivalent.
-3. **Test read and write.** With the partner key and `KISS-Company`, run a `GET /units` and a harmless write, such as creating a vacant unit with a test `external_unit_id`, as in [Your first API call](/guides/first-api-call). A `403` on the write means a missing scope; a `404` or `422` means a location outside the grant.
-4. **Drain in-flight work.** Let queued retries and jobs that still hold the old key finish or fail over first. Retry any request with the same `Idempotency-Key` using the new key only after the old attempt has completed, so one business event is not applied twice.
-5. **Switch the key** for that company in your client and watch for `401`, `403`, and `404` responses.
+1. **Confirm the grant.** The company appears in `GET /vendor/companies`. Compare its `location_scoped` and `locations` with what your per-company key reaches. A per-company key may reach locations the company did not allow you.
+2. **Compare scopes.** The company key's scopes are listed in that company's **API** tab. If you cannot open the dashboard, ask the company admin to share them. Map each one: `pms:read` becomes `units:read`, and `pms:write` becomes `units:write`; these are separate, so check you need both. `tenants:auth` has no partner equivalent.
+3. **Test in a disposable test company.** Run the illustrative write from [Your first API call](/guides/first-api-call) only there. Never create a fake unit in a customer's live inventory.
+4. **Verify production with reads and real traffic.** In production, check the cutover with `GET /units` and `GET /tenants` using the partner key, then watch your next genuine business writes succeed. A `403` on a write means a missing scope; a `404` or `422` means a location outside the grant.
+5. **Drain old writes.** Idempotency is not shared between key types: a request retried with the partner key is not deduplicated against one sent with the company key, so it can apply twice. Stop sending with the old key, let in-flight requests finish, and reconcile any whose outcome is unknown by reading the unit or tenant back before sending it again. Never replay against the new key assuming dedupe.
 6. **Keep the company key if you use it to sign tenants in.** A partner key cannot carry `tenants:auth`, so `POST /auth/tenant-tokens` must keep using the per-company key. Move only the data calls.
-7. **Keep the cutover reversible.** Leave the old key active while you run on the partner key for a full cycle of your jobs. Switching back is a one-line change. Only when the partner key has been clean should you ask the company admin, or KISS, to revoke the old key. A revoked key cannot be restored; you would need a new one.
+7. **Keep the cutover reversible.** Leave the old key active while you run on the partner key for a full cycle of your jobs; switching back is a one-line change, with the same drain-and-reconcile care. Ask the company admin, or KISS, to revoke the old key only after the partner key has run cleanly. A revoked key cannot be restored.
 
 ### Expiry and rotation
 
-A partner key expires one year after it is created, and KISS does not warn you before it lapses. Record the creation date, ask KISS for a replacement well before it, deploy it alongside the old one, confirm discovery and a test read, then ask KISS to revoke the old key. A lapsed key answers `401` exactly like a revoked one.
+A partner key expires one year after it is created, and KISS does not warn you before it lapses. Record the creation date and contact KISS well before it. Whether KISS can issue a replacement while the old key stays valid, so both overlap during the switch, is something to confirm with KISS first rather than assume. Once you hold the replacement, confirm discovery and a test read, then ask KISS to revoke the old key. A lapsed key answers `401` exactly like a revoked one.
 
 ## Security
 

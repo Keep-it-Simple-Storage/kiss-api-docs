@@ -63,22 +63,28 @@ The header is ignored when you send a per-company key, so the same client code w
 
 ## 4. Make a safe write
 
-Create one vacant unit in the test company. Add the `KISS-Company` header if you hold a partner key. The `Idempotency-Key` makes a repeat of the same request harmless:
+Only do this in a **disposable test company**. Never create a unit in a live customer's inventory to try the API.
+
+Pick the location explicitly. With a partner key, take a `location_id` from the `locations` of your test company in the discovery response. With a per-company key, take the `location_id` of any unit returned by `GET /units`, or copy it from the test company's dashboard. Then generate the unit id and the idempotency key **once**, so a replay can reuse exactly the same values:
+
+```bash
+export KISS_LOCATION_ID="location_id-from-your-test-company"
+export FIRST_CALL_ID=$(uuidgen)
+export FIRST_CALL_KEY=$(uuidgen)
+```
+
+Add the `KISS-Company` header only if you hold a partner key:
 
 ```bash
 curl -X POST $KISS_BASE/units \
   -H "Authorization: Bearer $KISS_TOKEN" \
   -H "KISS-Company: $KISS_COMPANY" \
   -H "Content-Type: application/json" \
-  -H "Idempotency-Key: first-call-0001" \
-  -d '{
-    "external_location_code": "TEST-01",
-    "name": "First call",
-    "external_unit_id": "FIRST-CALL-1"
-  }'
+  -H "Idempotency-Key: $FIRST_CALL_KEY" \
+  -d "{\"location_id\": \"$KISS_LOCATION_ID\", \"name\": \"First call\", \"external_unit_id\": \"first-call-$FIRST_CALL_ID\"}"
 ```
 
-Use a location code that exists in your test company. `201` returns the new unit with its `unit_id`. Read it back with `GET /units` and filter on your `external_unit_id`. Running the call again with a new `Idempotency-Key` answers `409 external_unit_id_conflict`, which tells you the unit already exists.
+`201` returns the new unit with its `unit_id`. To see an exact replay, run the same command again without changing the variables: the same key and body return the stored response without a second write. Read the unit back with `GET /units` and `filter[location]`. Do not generate a new `Idempotency-Key` for a retry of the same call, as that would answer `409 external_unit_id_conflict` because the unit now exists. Leave the unit in the test company; do not repeat the write with a new key and the same `external_unit_id`.
 
 ## 5. Read the errors
 
