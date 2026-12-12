@@ -220,11 +220,53 @@ async function loadSpec() {
   return res.json();
 }
 
+const STRICT = process.argv.includes('--strict');
+
+function blank(value) {
+  return typeof value !== 'string' || value.trim() === '';
+}
+
+function strictProblems(spec) {
+  const problems = [];
+  const seen = new Map();
+  for (const [path, item] of Object.entries(spec.paths || {})) {
+    for (const [method, op] of Object.entries(item || {})) {
+      if (!HTTP_METHODS.has(method.toLowerCase())) continue;
+      const where = `${method.toUpperCase()} ${path}`;
+      if (!op?.operationId) {
+        problems.push(`${where} has no operationId`);
+        continue;
+      }
+      if (!seen.has(op.operationId)) seen.set(op.operationId, []);
+      seen.get(op.operationId).push(where);
+      if (ALLOW.has(op.operationId)) {
+        for (const field of ['summary', 'description']) {
+          if (op[field] != null && blank(op[field])) {
+            problems.push(`${op.operationId} (${where}) has a blank ${field}`);
+          }
+        }
+      }
+    }
+  }
+  for (const [id, wheres] of seen) {
+    if (wheres.length > 1) problems.push(`${id} appears ${wheres.length} times: ${wheres.join(', ')}`);
+    if (!ALLOW.has(id)) problems.push(`${id} (${wheres.join(', ')}) is in the source but not in the published set`);
+  }
+  for (const id of ALLOW) {
+    if (!seen.has(id)) problems.push(`${id} is in the published set but missing from the source`);
+  }
+  return problems;
+}
+
 async function main() {
   let spec;
   try {
     spec = await loadSpec();
   } catch (err) {
+    if (STRICT) {
+      console.error(`[sync-openapi] strict: could not read ${SOURCE} (${err.message}); no fallback in strict mode`);
+      process.exit(1);
+    }
     if (existsSync(OUT)) {
       console.warn(
         `[sync-openapi] WARNING: fetch of ${SOURCE} failed (${err.message}).\n` +
@@ -235,6 +277,17 @@ async function main() {
     }
     console.error(`[sync-openapi] fetch failed (${err.message}) and no committed spec at ${OUT}`);
     process.exit(1);
+  }
+
+  if (STRICT) {
+    const problems = strictProblems(spec);
+    if (problems.length) {
+      console.error(
+        `[sync-openapi] strict: ${SOURCE} does not match the published operation set:\n` +
+        problems.map((p) => `[sync-openapi]   - ${p}`).join('\n')
+      );
+      process.exit(1);
+    }
   }
 
   // Keep only allowlisted operations.
@@ -293,7 +346,7 @@ async function main() {
   const untitled = [];
   for (const item of Object.values(keptPaths))
     for (const [method, op] of Object.entries(item))
-      if (HTTP_METHODS.has(method.toLowerCase()) && (!op.summary || !op.description)) untitled.push(op.operationId);
+      if (HTTP_METHODS.has(method.toLowerCase()) && (blank(op.summary) || blank(op.description))) untitled.push(op.operationId);
 
   if (untitled.length) {
     console.error(
