@@ -7,7 +7,7 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Getting started',
       collapsible: false,
-      items: ['intro', 'guides/concepts', 'guides/authentication'],
+      items: ['intro', 'guides/first-api-call', 'guides/concepts', 'guides/authentication'],
     },
     {
       type: 'category',

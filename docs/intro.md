@@ -57,6 +57,9 @@ You never compute access yourself or hold key material. You keep the facts curre
 The same endpoints serve every caller; a Bearer token's scope decides what each one can do. Pick the path that matches what you are building.
 
 <Cards>
+  <Card title="Your first API call" icon="auth" href="/guides/first-api-call">
+    Check the API, read, and write against a test company in a few minutes.
+  </Card>
   <Card title="How access works" icon="concepts" href="/guides/concepts">
     The data model: units, tenants, facts, access states, entry points, and NFC keys.
   </Card>
