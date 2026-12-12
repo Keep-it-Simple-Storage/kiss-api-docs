@@ -241,7 +241,7 @@ function strictProblems(spec) {
       seen.get(op.operationId).push(where);
       if (ALLOW.has(op.operationId)) {
         for (const field of ['summary', 'description']) {
-          if (typeof op[field] === 'string' && blank(op[field])) {
+          if (op[field] != null && blank(op[field])) {
             problems.push(`${op.operationId} (${where}) has a blank ${field}`);
           }
         }
@@ -346,7 +346,7 @@ async function main() {
   const untitled = [];
   for (const item of Object.values(keptPaths))
     for (const [method, op] of Object.entries(item))
-      if (HTTP_METHODS.has(method.toLowerCase()) && (!op.summary || !op.description)) untitled.push(op.operationId);
+      if (HTTP_METHODS.has(method.toLowerCase()) && (blank(op.summary) || blank(op.description))) untitled.push(op.operationId);
 
   if (untitled.length) {
     console.error(

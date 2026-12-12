@@ -308,4 +308,11 @@ for (const field of ['summary', 'description']) {
 
     await assertStrictRefusesAndKeepsPair(t, spec, ['v2.access-logs.index']);
   });
+
+  test(`strict mode refuses a published operation whose ${field} is not text`, async (t) => {
+    const spec = completeSpec();
+    findOperation(spec, 'v2.access-logs.index').op[field] = 42;
+
+    await assertStrictRefusesAndKeepsPair(t, spec, ['v2.access-logs.index']);
+  });
 }
