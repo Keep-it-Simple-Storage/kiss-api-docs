@@ -9,6 +9,8 @@ sidebar_custom_props:
 
 This guide is for a partner that sends data for many storage companies, for example a property management or operations platform that works with several storage operators. Instead of holding one API key per company, you get a single partner key from KISS and pick the company per request with a header.
 
+New to the API? Walk through [Your first API call](/guides/first-api-call) against a test company first.
+
 ## Getting a partner key
 
 A partner key is issued by KISS. Email [dev@keepitsimplestorage.com](mailto:dev@keepitsimplestorage.com) and we will set one up for you.
@@ -254,13 +256,21 @@ A partner key answers `401` on `POST /auth/tenant-tokens`, since partner keys ca
 
 ## Moving from per-company keys
 
-Existing per-company keys keep working unchanged. Getting a partner key does not revoke or affect them, and you can move one company at a time rather than all at once:
+Existing per-company keys keep working unchanged. Getting a partner key does not revoke or affect them, and you can move one company at a time rather than all at once. `KISS-Company` is ignored when the request carries a per-company key, so it is safe to add the header to your client before you have a partner key at all.
 
-1. Confirm the company has enabled you: it appears in `GET /vendor/companies`.
-2. Send the partner key with `KISS-Company` set to that company's id, in place of the per-company key.
-3. Once all of your traffic for that company uses the partner key, ask the company admin, or KISS, to revoke the old per-company key.
+For each company:
 
-`KISS-Company` is ignored when the request carries a per-company key instead of a partner key, so it is safe to add the header to your client before you have a partner key at all, and roll the switch out gradually.
+1. **Confirm the grant.** The company appears in `GET /vendor/companies`. Compare its `location_scoped` and `locations` with what your per-company key reaches. A per-company key may reach every location where the company only enabled some for you.
+2. **Compare scopes.** List the scopes on the company key in the company's **API** tab and check each against the partner key table above. `pms:*` scopes map to `units:read` and `units:write`. A company key with `tenants:auth` has no partner equivalent.
+3. **Test read and write.** With the partner key and `KISS-Company`, run a `GET /units` and a harmless write, such as creating a vacant unit with a test `external_unit_id`, as in [Your first API call](/guides/first-api-call). A `403` on the write means a missing scope; a `404` or `422` means a location outside the grant.
+4. **Drain in-flight work.** Let queued retries and jobs that still hold the old key finish or fail over first. Retry any request with the same `Idempotency-Key` using the new key only after the old attempt has completed, so one business event is not applied twice.
+5. **Switch the key** for that company in your client and watch for `401`, `403`, and `404` responses.
+6. **Keep the company key if you use it to sign tenants in.** A partner key cannot carry `tenants:auth`, so `POST /auth/tenant-tokens` must keep using the per-company key. Move only the data calls.
+7. **Keep the cutover reversible.** Leave the old key active while you run on the partner key for a full cycle of your jobs. Switching back is a one-line change. Only when the partner key has been clean should you ask the company admin, or KISS, to revoke the old key. A revoked key cannot be restored; you would need a new one.
+
+### Expiry and rotation
+
+A partner key expires one year after it is created, and KISS does not warn you before it lapses. Record the creation date, ask KISS for a replacement well before it, deploy it alongside the old one, confirm discovery and a test read, then ask KISS to revoke the old key. A lapsed key answers `401` exactly like a revoked one.
 
 ## Security
 
