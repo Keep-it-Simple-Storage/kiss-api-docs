@@ -60,9 +60,9 @@ const META = {
       "Everything the signed-in user's app needs to operate offline: their units with the evaluated access state, the entry points for their zones, the NFC keys, and the facility timezone. Authenticated with the user's Bearer token. Cache it and refresh on launch / pull-to-refresh.",
   },
   'v2.auth.tenant-tokens.store': {
-    summary: 'Sign a tenant in',
+    summary: 'Sign a tenant or guest in',
     description:
-      "Exchange your company API token plus the tenant's ID in your own system (`external_tenant_id`, the same value `GET /tenants` returns) for a short-lived access token scoped to that tenant. Your app sends it as `Authorization: Bearer <token>` on `GET /access` and hands it to the lock SDK, so your users never see a KISS login screen on top of your own. The token lasts 15 minutes, and minting again replaces the tenant's previous token, so a tenant holds one at a time. KISS can end it early when the tenant's access ends. Needs the `tenants:auth` scope.",
+      "Use a company API token with `tenants:auth`. Send either `external_tenant_id` for a primary tenant or the guest's KISS `tenant_id` from a current share. No KISS sign-in code is sent. The session lasts 15 minutes; issuing another replaces only the previous session for the same tenant, company, and mode.",
   },
   'v2.vendor.companies.index': {
     summary: 'List companies that enabled you',

@@ -1121,7 +1121,7 @@
           }
         },
         "description": "Use a company API token with `tenants:auth`, not a multi-company partner key. Send `external_tenant_id` for a primary session or the guest’s KISS `tenant_id` for a guest session. Reissuing replaces only the previous session of the same mode for that tenant and company. Use the tenant token, not the company token, on `GET /access`.",
-        "summary": "Sign a tenant in"
+        "summary": "Sign a tenant or guest in"
       }
     },
     "/health": {
