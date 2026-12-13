@@ -203,6 +203,11 @@ function downConvert(node) {
     delete node.const;
   }
 
+  if (Array.isArray(node.examples)) {
+    if (node.examples.length > 0) node.example ??= node.examples[0];
+    delete node.examples;
+  }
+
   // 3.1-only keywords with no 3.0 equivalent
   delete node.$schema;
 

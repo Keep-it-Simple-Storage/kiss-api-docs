@@ -1,1 +1,1 @@
-{"parameters":[{"name":"entryPoint","in":"path","required":true,"description":"The entry point ulid","schema":{"type":"string"}}]}
+{"parameters":[{"name":"entryPoint","in":"path","required":true,"description":"The entry point ulid","schema":{"type":"integer"}},{"name":"Idempotency-Key","in":"header","description":"One key per tap. Repeat the same key and body when retrying the same tap.","required":true,"schema":{"type":"string","maxLength":255},"example":"northbend-tap-001"}]}

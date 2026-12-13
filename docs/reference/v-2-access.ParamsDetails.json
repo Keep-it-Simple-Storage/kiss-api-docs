@@ -1,0 +1,1 @@
+{"parameters":[{"name":"If-None-Match","in":"header","description":"Use the ETag from the same request, company and credential. Omit it when fetching after a credential change.","required":false,"schema":{"type":"string"}}]}

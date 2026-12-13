@@ -20,7 +20,7 @@ const sidebar: SidebarsConfig = {
     },
     {
       type: "category",
-      label: "Vendor",
+      label: "Partner",
       items: [
         {
           type: "doc",
@@ -43,7 +43,7 @@ const sidebar: SidebarsConfig = {
         {
           type: "doc",
           id: "reference/v-2-units-sync",
-          label: "Create or update units",
+          label: "Bulk create or update units",
           className: "api-method patch",
         },
         {
