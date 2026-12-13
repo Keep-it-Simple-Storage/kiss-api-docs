@@ -322,6 +322,7 @@ Before you wire up production data:
 3. Move the test tenant in with `PUT /units/{unit_id}/tenancy`. Verify access while the app is online, set `lockout: true` using `PATCH /units/{unit_id}`, then clear it and verify access returns. A device that is offline may still have an earlier access bundle.
 4. Move out with `DELETE /units/{unit_id}/tenancy`. Read back the vacant unit and confirm the former tenant no longer sees access on refresh.
 5. On a timeout or `5xx`, replay the same exact request with the same `Idempotency-Key`. On a partial `PATCH /units` `200` (which returns `data.results`, `data.errors`, and `data.failed`), retry only the failed, corrected rows with a fresh `Idempotency-Key` (use a new key for any changed request); honor `Retry-After` on `429`. Push tenant contact changes as they happen and run a full roster reconciliation on a schedule.
+6. If you also import access events, use [Reconciling access logs](/guides/access-log-reconciliation) to catch late events without importing duplicates.
 
 ## Staying in sync: events and webhooks
 
