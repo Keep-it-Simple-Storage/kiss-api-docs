@@ -34,7 +34,7 @@ Some authentication and lock provisioning routes have additional, stricter limit
 
 ## Staying well under the limits
 
-- **Use conditional reads** with `ETag` / `If-None-Match`. A `304 Not Modified` avoids re-downloading unchanged data, but the request still counts toward the rate limit.
+- **Use conditional reads** with `ETag` / `If-None-Match`. A `304 Not Modified` avoids re-downloading unchanged data, but the request still counts toward the rate limit. For paging access logs this way, see [Reconciling access logs](/guides/access-log-reconciliation).
 - **Batch unit updates** through `PATCH /units` (bulk) instead of many per-unit calls.
 - **Schedule full reconciliations off-peak**; use targeted events (assign/remove primary user, fact patches) the rest of the time.
 - **Reuse one token per integration** rather than minting many. For tenant sign-in, hold each tenant's token until it expires instead of minting one per request.

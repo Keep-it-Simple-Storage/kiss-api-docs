@@ -227,7 +227,7 @@ It answers `201` with the new unit, in the same shape `GET /units` returns. Keep
 }
 ```
 
-The response above is shortened. If `external_unit_id` already belongs to another unit for that company, the call answers `409` with `code` set to `external_unit_id_conflict`; look that unit up with `GET /units` and use its `unit_id` instead.
+The response above is shortened. If you receive `409 external_unit_id_conflict`, look up the existing unit with `GET /units` and use its `unit_id` if it matches your record. Don't rely on this error to prevent duplicates: check your roster before creating a unit and reuse the original idempotency key when retrying the same request.
 
 ## Location limits
 

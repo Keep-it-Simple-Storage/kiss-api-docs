@@ -84,7 +84,7 @@ curl -i -X POST $KISS_BASE/units \
   -d "{\"location_id\": \"$KISS_LOCATION_ID\", \"name\": \"First call\", \"external_unit_id\": \"first-call-$FIRST_CALL_ID\"}"
 ```
 
-`201` returns the new unit with its `unit_id`. To see an exact replay, run the same command again without changing the variables: the same key and body return the stored response without a second write. Read the unit back with `GET /units` and `filter[location]`. Do not generate a new `Idempotency-Key` for a retry of the same call, as that would answer `409 external_unit_id_conflict` because the unit now exists. Leave the unit in the test company; do not repeat the write with a new key and the same `external_unit_id`.
+`201` returns the new unit with its `unit_id`. To see an exact replay, run the same command again without changing the variables: the same key and body return the stored response without a second write. Read the unit back with `GET /units` and `filter[location]`. Reuse the original `Idempotency-Key` for retries. A new key starts a separate request, and duplicate external IDs aren't rejected in every company.
 
 ## 5. Read the errors
 
