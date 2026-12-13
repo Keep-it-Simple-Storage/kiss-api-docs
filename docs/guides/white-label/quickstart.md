@@ -31,6 +31,8 @@ The tenant app does four things:
 3. **Open the lock.** The `key` on each lock is an **encrypted envelope**, not a usable key. Unwrap it with the KISS SDK, then hand the unwrapped key back to the SDK, which talks to the offline lock during a tap.
 4. **Report activity.** After each tap (success, failure, or blocked), report it back through the logs endpoints so managers and support see real lock activity.
 
+If the user is signing in as a guest, [mint a guest token](#signing-a-guest-in) instead. It works with the same access bundle and SDK, with no KISS text code. To run the loop end to end against a test company, follow [Your first recorded tap](/guides/white-label/first-tap).
+
 ## Endpoints
 
 | When | Call | What it does |
@@ -39,6 +41,9 @@ The tenant app does four things:
 | Fetch the user's access | <Method m="get" /> [`/access`](/reference/v-2-access) | The user's units, NFC keys, entry points, and timezone: everything to operate offline. |
 | Report a lock tap | <Method m="post" /> [`/locks/{lock}/logs`](/reference/v-2-locks-logs-store) | Record open/close success, failure, or blocked. |
 | Report an entry-point tap | <Method m="post" /> [`/entry-points/{id}/logs`](/reference/v-2-entry-points-logs-store) | Record a gate or door tap. |
+| Share a unit with a guest | <Method m="post" /> `/units/{unit_id}/grants` | Add a guest by name and phone, as the unit's primary tenant. See [Guests](#guests). |
+| List a unit's guests | <Method m="get" /> `/units/{unit_id}/grants` | Every grant on the unit, so you can show and remove guests. |
+| Remove one guest | <Method m="delete" /> `/units/{unit_id}/grants/share/{share_id}` | Revoke one guest's access. |
 
 Each call links to its reference page; tenant sign-in is covered in [Authentication](/guides/authentication). The access bundle is the heart of the integration, so it's detailed below.
 
@@ -55,7 +60,7 @@ Everything the signed-in user's app needs to operate offline, in one call: their
 | | |
 | --- | --- |
 | Auth | `Authorization: Bearer <token>`, the signed-in user's token |
-| Caching | `ETag` + `Cache-Control: private, max-age=28800` (8 hours); send `If-None-Match` for a cheap `304` |
+| Caching | `ETag` + `Cache-Control`; send `If-None-Match` for a cheap `304`. A partner-minted token gets `max-age=0`, so always revalidate |
 
 ```bash
 curl https://api-app.keepitsimplestorage.com/api/v2/access \
@@ -120,12 +125,16 @@ Key things to build against:
 - **Entry points invert that.** A gate the user may open reports `access_state: null` and `access_reason: null`; a value in either field means the user is blocked, and `key` is then `null` too.
 - **`bundles` are present only when access is permitted.** A denied, vacant, auction, or unrentable unit returns no bundles, so there is nothing to tap.
 - **The lock `key` is encrypted and bound to the bearer token** that fetched it, so only the session that fetched it can unwrap it. Unwrap it with the SDK before tapping; see [The lock SDK](#the-lock-sdk).
-- **The `ETag` ignores the token.** It changes when the access data changes, not when the token does, so after you mint a new token a request with `If-None-Match` can answer `304` and leave you holding envelopes only the old token can unwrap. Keep each bundle with the token that fetched it, and fetch without `If-None-Match` after a token change if you want envelopes for the new one.
+- **On a partner-minted token the `ETag` is bound to the token.** Minting a new token changes the `ETag`, so an `If-None-Match` from the previous token's bundle never answers `304`, and you always receive envelopes the new token can unwrap. Within one token, the `ETag` changes only when the access data changes. These responses carry `Cache-Control: private, max-age=0`: revalidate on every online fetch rather than trusting HTTP caching, and keep each bundle with the token that fetched it.
 - **Entry-point `zones` carry `access_start_time` / `access_end_time`** so the app can enforce access hours offline.
-- **`access_expires_at` is yours to enforce, and it is the one field you must not ignore.** When `offline_access_mode` is `server_expiry`, that timestamp is how long the cached decision may be trusted without talking to us. The lock is offline and cannot check it, so a cached key keeps physically working: if your app stops honouring the expiry, a tenant who stopped paying keeps opening the door. Refuse the tap yourself once it passes, and clear the cached key. `default` mode means no server-side expiry applies.
+- **Enforce any `access_expires_at`.** A time-limited guest share can set a deadline even when the location uses `default` mode. A null deadline does not give the app indefinite offline access.
 - **`zones` is the guest sharing section.** It is an empty array for an ordinary renter, and carries a shared zone with its own entry points and keys for someone given access to a zone rather than a unit.
 
-Because the response is self-contained and cached, the app keeps working with no connectivity after the first successful fetch. Cache the bundle as it arrives, with its envelopes still encrypted: unwrap a key only at tap time, and never persist the unwrapped key. The SDK has no notion of expiry or revocation and opens with whatever key it is handed, so a revoked grant stops working on a device only once the app re-fetches (or `access_expires_at` passes).
+### Offline access
+
+Keep each bundle with the token that fetched it. Unwrap a key only at tap time and never persist the raw key. The SDK and lock cannot check revocation while the phone is offline; the app must enforce the cached access decision and access hours.
+
+For this integration, stop offline taps at the earlier of the resource's non-null `access_expires_at` or 8 hours after the server `Date` on the `200` response that delivered the bundle. A `304` has no new bundle; don't restart the timer from a local cache read. Fetch a fresh bundle without `If-None-Match` before the deadline when online, and discard the cached bundle on `401`. A revoked share can still work on a phone that has not refreshed until the app's deadline.
 
 :::note Machine schema in the reference
 `GET /access` is live in production and its contract is settled. Build against the shape above; its [API Reference](/reference/v-2-access) page mirrors the same endpoint.
@@ -180,6 +189,53 @@ The SDK opens NAC1080-based locks. ST25DV-based locks are not supported yet: a t
 :::info Access is by partnership agreement
 The SDK isn't on a public package registry. Once your partnership agreement with KISS is signed, we add your team to the private SDK repository as a GitHub collaborator or via a deploy key, and you install it as a normal git dependency, pinned to a release tag. **Reach out to your KISS contact (or [dev@keepitsimplestorage.com](mailto:dev@keepitsimplestorage.com)) to get started.**
 :::
+
+## Guests
+
+A tenant can share one of their units with a guest who opens it with their own phone. The inherited shares in this guide follow the primary tenant's access: an overlock blocks them, and a [move-out](/reference/v-2-units-tenancy-delete) revokes them.
+
+Manage guests in the owner's signed-in app session using its [primary tenant token](/guides/authentication#mint-a-tenant-token). Don't mint a second primary token for a share action: that would invalidate the owner's active session. Renew through the normal sign-in flow when needed. The company token stays on the backend and is not used for these tenant-facing share calls. Never give the owner's token to a guest.
+
+### Share a unit
+
+```bash
+SHARE_KEY=$(uuidgen) # Set once per new share; keep it for retries.
+curl -X POST https://api-app.keepitsimplestorage.com/api/v2/units/$UNIT_ID/grants \
+  -H "Authorization: Bearer $PRIMARY_TENANT_TOKEN" \
+  -H "Idempotency-Key: $SHARE_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "role": "guest",
+    "scope": "inherited",
+    "first_name": "Anna",
+    "last_name": "Jansen",
+    "phone_country_code": "1",
+    "phone_number": "2065550142"
+  }'
+```
+
+- A primary tenant can create a share only on their own unit and only with `role: guest` and `scope: inherited`. Invalid field values are validation errors; a valid share type that the session cannot create is forbidden.
+- KISS creates the guest from the name and phone, or reuses the person already on that phone. `first_name` and `last_name` take 3 to 25 characters. To share with someone KISS already knows, send `grantee_user_id` (their `tenant_id`) instead of the name and phone.
+- `expires_at` is optional and must be in the future.
+- Keep the same `Idempotency-Key` and body if you retry the same share.
+
+A successful share answers `201`. Store `data.share_id` to remove the guest later. To get the guest's KISS `tenant_id`, list the unit's grants and read `grantee.id` from the grant with that `share_id`.
+
+When share notifications are enabled, KISS texts the guest an invitation using the location's share message. Its `{link}` placeholder points to ONELock Access; configure a link to your own app if guests should land there. This invitation is separate from sign-in.
+
+### List and remove guests
+
+<Method m="get" /> `/units/{unit_id}/grants`, with the same token, returns `data.shares`. Each share contains a `share_id` and a `grants` array. To show current guests, select grants with `role: guest`, a null `revoked_at`, and an `expires_at` that is either null or in the future.
+
+<Method m="delete" /> `/units/{unit_id}/grants/share/{share_id}`, with the same token and an `Idempotency-Key`, revokes that share. The guest's next `GET /access` no longer includes the unit. If no eligible shares remain, the session returns `401`. Clear the guest's cached bundle on removal or refresh; honor any `access_expires_at` deadline and the default offline window on the device.
+
+### Signing a guest in
+
+After your app authenticates the guest, [mint a guest token](/guides/authentication#mint-a-guest-token) on your backend using `grantee.id` from the grant listing.
+
+Use `data.token` with `GET /access` and the SDK. The bundle covers the guest's current shares and associated gates, not their own rentals. The guest token cannot add or remove shares.
+
+For the full recorded-tap walkthrough, with test company setup, renewal, and offline replay, see [Your first recorded tap](/guides/white-label/first-tap).
 
 ## Keep going
 
