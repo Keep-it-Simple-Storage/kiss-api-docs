@@ -8,21 +8,24 @@ sidebar_custom_props:
 
 Every request carries `Authorization: Bearer <token>`. How you obtain that token depends on who is calling.
 
-| Caller | Token | Who authenticates |
+| Caller | Credential | Who authenticates |
 | --- | --- | --- |
-| **Partner / PMS server** | Per-company API token | Your server |
-| **Partner serving many companies** | One partner key, plus a `KISS-Company` header naming the company per request | Your server |
-| **Tenant (your app's user)** | A short-lived KISS access token your backend obtains for them | Your app's own login, then your backend |
+| **Multi-company software partner** | One partner key, plus a `KISS-Company` header naming the company per request | Your server |
+| **Single-company or location-scoped integration** | Per-company API token (company key) | Your server |
+| **Tenant (your app's user)** | Short-lived KISS access token minted by your backend using a per-company API token (`tenants:auth`) | Your app's own login, then your backend |
 
 ## Partner API tokens
 
-API tokens authenticate server-to-server requests. A per-company token is scoped to a single company, and optionally to specific locations within that company.
+API keys and tokens authenticate server-to-server requests. KISS supports two server-to-server credential models:
 
-If you serve many companies and do not want to hold one token per company, KISS also issues a single partner key that reaches every company that has enabled you. See [One key for many companies](/guides/partner-keys) for that flow; the rest of this page covers the per-company token.
+- **Multi-company partner key + `KISS-Company` header**: if you build software that syncs units and tenants across many companies, KISS issues one partner key that reaches every company that has enabled your integration. Send that key in `Authorization: Bearer <partner-key>`. Add `KISS-Company` for scoped calls, but omit it on `GET /vendor/companies`. See [One key for many companies](/guides/partner-keys) for that flow.
+- **Per-company API token (company key)**: scoped to a single company, and optionally to specific locations within that company. Per-company tokens remain supported for single-company integrations, location-scoped access, and minting tenant sign-in sessions (`tenants:auth`).
+
+The sections below cover per-company API tokens, scopes, request headers, and tenant sign-in.
 
 ### Create a token
 
-You can self-serve in the KISS web admin portal:
+Create a per-company API token in the KISS web admin portal:
 
 1. Sign in to the [KISS Dashboard](https://app.keepitsimplestorage.com) and open **Company Settings**.
 2. Click the **API** tab. (This needs company admin permission; if you do not see it, ask KISS to adjust your user or issue the token for you.)
@@ -62,47 +65,46 @@ If you run a test facility alongside real ones under the same company, issue a s
 :::
 
 :::note No account yet?
-If you do not have a KISS account, email [dev@keepitsimplestorage.com](mailto:dev@keepitsimplestorage.com) with your company details and why you want to integrate, and we will set you up with a sandbox company to build against.
+If you do not have a KISS account, email [dev@keepitsimplestorage.com](mailto:dev@keepitsimplestorage.com) with your company details and integration use case to request a disposable test company and credentials.
 :::
 
 :::caution
-API tokens grant access to your company's data. Never expose them in client-side code, public repos, or logs. Revoke a token from the same **API** tab if it is ever exposed; revocation takes effect immediately.
+API tokens and partner keys grant access to company data. Never expose them in client-side code, public repos, or logs. Revoke a per-company token from the **API** tab (or contact KISS to revoke a partner key) if it is ever exposed; revocation takes effect immediately.
 :::
 
-For PMS integrations, scope the token to `pms:read` and `pms:write`. See the [PMS integration guide](/guides/pms/quickstart) for the end-to-end flow.
+For software sync integrations, use the `units:read` and `units:write` scopes (`pms:read` and `pms:write` remain supported aliases). See the [Sync partners guide](/guides/pms/quickstart) for the end-to-end flow.
 
-Add `tenants:read` if you need [`GET /tenants`](/reference/v-2-tenants-index) to reconcile tenant records before writing. It is separate from the unit scopes because that endpoint returns contact phone numbers, so no token reaches it unless you asked for it. `pms:read` and `units:read` do not imply it, and tokens issued before it existed do not carry it. Create a new token, or ask KISS to add it to yours.
+Add `tenants:read` if you need [`GET /tenants`](/reference/v-2-tenants-index) to reconcile tenant records before writing. It is separate from the unit scopes because that endpoint returns contact phone numbers, so no token reaches it unless you asked for it. `units:read` and `pms:read` do not imply it, and tokens issued before it existed do not carry it. Create a new token, or ask KISS to add it to yours.
 
-Add `tenants:write` if you need [`PATCH /tenants/{tenant_id}`](/reference/v-2-tenants-patch) to update a tenant's name or phone number. It is a separate scope from `tenants:read`, `units:write`, and `pms:write`: none of them imply it, so a token that already syncs units cannot write to a tenant until you add it explicitly.
+Add `tenants:write` if you need [`PATCH /tenants/{tenant_id}`](/reference/v-2-tenants-patch) to claim, re-key, or update a tenant's name or phone number. It is a separate scope from `tenants:read`, `units:write`, and `pms:write`: none of them imply it, so a credential that already syncs units cannot write to a tenant until you add it explicitly.
 
-Add `tenants:auth` if your app signs its own users in and needs a KISS session for them — see [Signing in your tenants](#signing-in-your-tenants). It is separate from every other scope for the same reason: it mints a token that acts as one of your tenants.
+Add `tenants:auth` to a **per-company API token (company key)** if your app signs its own users in and needs a KISS session for them — see [Signing in your tenants](#signing-in-your-tenants). It is separate from every other scope and distinct from a multi-company partner key because it mints a token that acts as one of a specific company's tenants.
 
 ### Use the token
 
-Include it in the `Authorization` header of every request:
+Include your credential in the `Authorization` header of every request. When authenticating with a multi-company partner key, also send `KISS-Company` to select the target company; omit `KISS-Company` when authenticating with a per-company API token.
 
 ```bash
-# Generate one key per logical write. Reuse the same value when retrying.
+# Generate one write key per logical write. Reuse the exact same value only for exact retries.
 IDEMPOTENCY_KEY=$(uuidgen)
 
 curl -X PATCH https://api-app.keepitsimplestorage.com/api/v2/units \
-  -H "Authorization: Bearer YOUR_API_TOKEN" \
+  -H "Authorization: Bearer $KISS_PARTNER_KEY" \
+  -H "KISS-Company: $KISS_COMPANY" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: $IDEMPOTENCY_KEY" \
   -d '{"units": [...]}'
 ```
 
 :::tip Idempotency-Key
-Every write accepts an `Idempotency-Key` header: any opaque string up to 255 characters (a UUID works well). The server stores the request hash and response of **successful** writes for 24 hours, so retrying the same key with the same payload returns the cached response without a second write. Failed and timed-out writes are not stored, so a retry re-runs them rather than replaying. Retrying the same key with a *different* payload returns `409 Conflict`. Use a fresh value per logical operation; reuse it only when retrying that operation.
+Every write accepts an `Idempotency-Key` header: any opaque string up to 255 characters (a UUID works well). Generate **one write key per logical write** and reuse it only for exact retries of that same request payload. The server stores the request hash and response of **successful** writes for 24 hours, so retrying the same key with the same payload returns the cached response without a second write. Failed and timed-out writes are not stored, so a retry re-runs them rather than replaying. Retrying the same key with a *different* payload returns `409 Conflict`.
 :::
 
 ### Multi-company partners
 
-A partner that serves many companies (a PMS vendor with dozens of operators, for example) still authenticates with a per-company token: you hold one token per company and send the matching one on each request. There is no cross-company token or refresh-token flow today. If you are integrating at this scale, contact KISS so we can help you provision and manage tokens across your operators. All tokens accept the same scopes and hit the same routes.
+Use the canonical sync scopes (`units:read`, `units:write`, `tenants:read`, `tenants:write`) on a partner key. `pms:read` and `pms:write` are legacy aliases for per-company keys. See [One key for many companies](/guides/partner-keys) for provisioning and company enablement.
 
-:::info Coming soon
-OAuth 2.0 for multi-company partners (cross-company scopes and refresh tokens) is planned. Until it ships, use one per-company token each as above.
-:::
+Per-company API tokens remain supported for single-company integrations, location-scoped access to individual facilities, and minting tenant sessions. `POST /auth/tenant-tokens` (`tenants:auth`) requires a **per-company API token (company key)** rather than a multi-company partner key.
 
 ### Errors
 
@@ -113,17 +115,17 @@ OAuth 2.0 for multi-company partners (cross-company scopes and refresh tokens) i
 
 ## Signing in your tenants
 
-Your tenants sign in through **your own app's authentication**. KISS does not add a second login. Instead, your backend turns the user it has already authenticated into a KISS session: holding your company API token, it exchanges the tenant's id in your own system for a short-lived, tenant-scoped KISS access token, and hands that to your app. The app then sends it as `Authorization: Bearer <token>` on `GET /access` and passes it to the lock SDK.
+Your tenants sign in through **your own app's authentication**. KISS does not add a second login. Instead, your backend turns the user it has already authenticated into a KISS session: holding a **per-company API token (company key)** with `tenants:auth`, it exchanges the tenant's id in your own system for a short-lived, tenant-scoped KISS access token, and hands that to your app. The app then sends it as `Authorization: Bearer <token>` on `GET /access` and passes it to the lock SDK.
 
 Because the token is minted server to server for a tenant your system already knows, the user never sees a KISS login screen, and you keep full control of the experience in your own app.
 
 ### Mint a tenant token
 
-`POST /auth/tenant-tokens`, authenticated with your company API token carrying the `tenants:auth` scope.
+`POST /auth/tenant-tokens`, authenticated with a **per-company API token (company key)** carrying the `tenants:auth` scope (not a multi-company partner key).
 
 ```bash
 curl -X POST https://api-app.keepitsimplestorage.com/api/v2/auth/tenant-tokens \
-  -H "Authorization: Bearer YOUR_API_TOKEN" \
+  -H "Authorization: Bearer YOUR_COMPANY_API_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"external_tenant_id": "YOUR-TENANT-ID"}'
 ```
@@ -148,7 +150,7 @@ Eight things to build against:
 - **What the expiry is for.** It limits how long a token that leaks (a log, a stale cache) can fetch new data. It is not what decides whether a tenant may open a lock: that is re-evaluated server-side on every `GET /access`, so a tenant who has moved out or fallen behind gets an empty bundle no matter how fresh their token is. A short lifetime therefore costs you a re-mint, not access.
 - **The token string and the access bundle it fetched are a pair.** The lock keys in `GET /access` are encrypted against the token that requested them, so the SDK needs that same string to unwrap a key — including after the token has expired for API calls, which is what makes an offline tap work hours later. A bundle without its token cannot be used.
 - **KISS can end the session early.** The token stops working before its 15 minutes when the tenant moves out of their last unit, their account is archived or deactivated, or KISS support ends their sessions. Calls then answer `401`; mint again if the tenant should still be signed in (someone with no unit gets an empty bundle). Keys already on the device keep opening locks offline until it next reaches KISS, so drop the stored bundle when a call answers `401`.
-- **`tenants:auth` is a separate scope.** Neither `tenants:read`, `tenants:write`, nor the unit scopes imply it, so a token that already syncs units cannot sign a tenant in until you add it explicitly. Tokens issued before it existed do not carry it — create a new one, or ask KISS to add it.
+- **`tenants:auth` is a separate per-company scope.** Neither `tenants:read`, `tenants:write`, nor the unit scopes (`units:read`, `units:write`, `pms:read`, `pms:write`) imply it, and a multi-company partner key cannot substitute for a `tenants:auth` company key. Create a per-company API token with `tenants:auth` explicitly enabled, or ask KISS to add it.
 - **The tenant must already exist in KISS and carry your id.** An id your token cannot reach — another company, a location outside a location-scoped token, an archived account, or an id KISS has never seen — answers `404`. Attach your id to an account that has none with [`PATCH /tenants/{tenant_id}`](/reference/v-2-tenants-patch) first.
 - **`409 tenant_profile_ambiguous`** means two separate tenant accounts your token reaches carry that id, so there is no single person to sign in. Reconcile the duplicate ids on your side, or ask your KISS contact to merge the records. A tenant renting at several of your locations under one id is unaffected and signs in normally.
 - **What the session reaches.** It is the tenant's own session for reading access and opening locks: `GET /access`, their own units and entry points, and the log endpoints. It is deliberately *not* allowed to make a payment (`POST /units/{unit_id}/payments` answers `403`), cannot switch to another tenant account, and reaches nothing on the partner or manager surface.
@@ -165,6 +167,6 @@ Some requests are subject to rate limits. See **[Rate limits](/guides/rate-limit
 
 ## Best practices
 
-- **Store partner tokens securely.** Environment variables or a secrets manager, never source code. Use separate tokens per environment, and scope a test token to your test location so it cannot reach production.
-- **A tenant token is valid for 15 minutes, one per tenant.** Minting again is the refresh and replaces the previous token; there is no refresh-token exchange.
+- **Store partner keys and company tokens securely.** Environment variables or a secrets manager, never source code. Use separate credentials per environment, run integration tests against a disposable test company only, and bind per-company test tokens to a test location so they cannot reach production.
+- **A company-minted tenant token is valid for 15 minutes.** Minting again replaces the previous session of the same mode for that tenant and company; there is no refresh-token exchange.
 - **Keep tenant tokens on the device.** Server-side operations use partner API tokens.

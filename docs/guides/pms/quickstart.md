@@ -18,15 +18,16 @@ This guide is the overview. Each endpoint below links to its **reference page** 
 
 ## Before you begin
 
-Every request is JSON over HTTPS with a company-scoped Bearer token.
+Use a [partner key](/guides/partner-keys) for software that syncs multiple companies. KISS issues the key and each company enables your access to its locations. Start with [Your first API call](/guides/first-api-call) in a test company.
 
 | | |
 | --- | --- |
 | Base URL | `https://api-app.keepitsimplestorage.com/api/v2` |
-| Auth | `Authorization: Bearer <token>` (scopes `pms:read`, `pms:write`) |
+| Auth | `Authorization: Bearer <token>` with `units:read` and `units:write` for a read/write sync |
+| Company | With a partner key, send `KISS-Company: <company_id>` on every scoped read or write. Company discovery is the exception. |
 | Writes | Require an `Idempotency-Key` header |
 
-Create the token yourself in the web admin portal: **Company Settings → API**, name it, select the `pms:read` and `pms:write` scopes, and copy it (shown once). See [Authentication](/guides/authentication) for the full model.
+The examples use a bearer token. If it is a partner key, add the company header to each example using the ID returned by `GET /vendor/companies`. A [per-company key](/guides/authentication) works without the company header for an operator integrating its own company. Tenant reads and writes need their own scopes.
 
 ## Identifiers and locations
 
@@ -71,9 +72,9 @@ It is your reference label: KISS stores it so you (and KISS support) can correla
 
 ### One unit per `external_unit_id`
 
-An `external_unit_id` belongs to one unit in your account. Creating a unit, or changing a unit's id with `PATCH /units/{unit_id}`, using an id that another live unit already holds answers `external_unit_id_conflict` rather than creating a second unit with the same id.
+Only assign an `external_unit_id` to one unit in your account. Changing a unit's id with `PATCH /units/{unit_id}` rejects an id another live unit already uses. A create request can return `409 external_unit_id_conflict`, but duplicate rejection is not enabled for every company. Reconcile your roster before creating a unit, and use the same idempotency key when retrying the same request.
 
-When a unit's id changes, or the company moves to a different property management system, KISS keeps the unit's earlier ids. A write that still uses an earlier id finds the same unit instead of creating a duplicate. It is accepted, but it does not change the unit's facts: only the current id updates the unit. `GET /units` always returns the current id.
+A unit's KISS `unit_id` stays the same when its external id changes. `GET /units` returns the current `external_unit_id`. Send the current id in bulk writes; do not depend on an earlier id to find or update the unit.
 
 Every unit belongs to a **location**, which is one physical facility. If your token reaches exactly one active location, omit it and the API infers it; otherwise pass `location_id` (the KISS ULID for the location) or your own `external_location_code` (set per location in the admin portal).
 
@@ -311,17 +312,17 @@ Before you wire up production data:
 
 - **Check connectivity** with the public health endpoint: `GET /health` returns `200` when the API and the services behind it are up, and `503` when one of them is not.
 - **Isolate problems** by starting from a minimal payload (one unit, required fields only) and adding fields back until a `422` appears; validation errors name the exact field path. See [Error handling](/guides/error-handling).
-- **Work against a non-production roster.** Ask your KISS contact to set you up with a test company and a scoped token so you can exercise move-in, overlock, and move-out without touching live tenants. A self-serve partner sandbox is on the way; until then KISS provisions a test company for you.
-- **Run the end-to-end check** in the checklist below: overlock a unit and watch access revoke in the app, then release it and watch it restore.
+- **Work against a disposable test roster.** Ask KISS for a test company and access to a test location before running writes. Use fictional tenant details and confirm outbound messaging is disabled.
+- **Run the end-to-end check** in the checklist below: set `lockout: true` on a unit (distinct from a staff overlock in KISS) and watch access revoke in the app, then clear it and watch it restore.
 
 ## Integration checklist
 
-1. Create your token (Company Settings → API) with `pms:read`, `pms:write`, `tenants:write` and `tenants:read`.
-2. `GET /units` to see what is registered; load your roster with `PATCH /units` and store each `unit_id`.
-3. Push tenant name and phone changes with `PATCH /tenants/{tenant_id}` as soon as they change, not in a nightly or batch catch-up. `GET /tenants` gives you the `tenant_id` when you do not have it.
-4. Wire your events to the calls in the table above.
-5. Retry on timeout / 5xx with the *same* `Idempotency-Key`, backing off between attempts; alert on 4xx.
-6. Run a live test with KISS: overlock a unit, watch access revoke in the app, release it, watch it restore.
+1. Use `GET /vendor/companies` with your partner key to verify the test company's grant. Add its `company_id` to `KISS-Company` and read the units and tenants you can reach. Use `tenants:read` and `tenants:write` if you reconcile or update tenants.
+2. Match existing units and [claim an existing primary tenant](/guides/pms/quickstart#claiming-a-tenant-with-no-id-from-you) before the first move-in. Store both KISS IDs (`unit_id`, `tenant_id`) and your own IDs. On a bulk `200`, check `data.failed` and handle `data.errors`; use `data.results` for the rows that applied.
+3. Move the test tenant in with `PUT /units/{unit_id}/tenancy`. Verify access while the app is online, set `lockout: true` using `PATCH /units/{unit_id}`, then clear it and verify access returns. A device that is offline may still have an earlier access bundle.
+4. Move out with `DELETE /units/{unit_id}/tenancy`. Read back the vacant unit and confirm the former tenant no longer sees access on refresh.
+5. On a timeout or `5xx`, replay the same exact request with the same `Idempotency-Key`. On a partial `PATCH /units` `200` (which returns `data.results`, `data.errors`, and `data.failed`), retry only the failed, corrected rows with a fresh `Idempotency-Key` (use a new key for any changed request); honor `Retry-After` on `429`. Push tenant contact changes as they happen and run a full roster reconciliation on a schedule.
+6. If you also import access events, use [Reconciling access logs](/guides/access-log-reconciliation) to catch late events without importing duplicates.
 
 ## Staying in sync: events and webhooks
 
@@ -336,7 +337,7 @@ As an integration matures, an event-feed option is also worth a conversation: yo
     The facts-based model and the precedence rules behind every decision.
   </Card>
   <Card title="Authentication" icon="auth" href="/guides/authentication">
-    Tokens and scopes; OAuth for multi-company partners.
+    Company keys, partner keys, and which scopes each call needs.
   </Card>
   <Card title="API Reference" icon="reference" href="/reference/kiss-api-reference">
     Every endpoint: parameters, schema, and a Try it console.
