@@ -94,6 +94,7 @@ curl -i -X POST $KISS_BASE/units \
 | `401` on `POST /auth/tenant-tokens` with a partner key | Expected. Partner keys cannot sign tenants in; use a per-company key with `tenants:auth`. |
 | `403` with a partner key | Either `KISS-Company` is missing, the company has not enabled you or has disabled you, or the key lacks the needed scope. Run discovery again and compare. |
 | `403` with a per-company key | The key lacks the scope the call needs, for example `units:write`. Create a key with it. |
+| `403` with "API keys aren't included in the KISS plan" | The company's plan does not include API access. It comes with the Complete plan or the API and MCP add-on; ask KISS to add it. |
 | `404` | The unit or location is not reachable for that company, or you named another company's unit. |
 | `429` | Slow down and wait the number of seconds in `Retry-After`. See [Rate limits](/guides/rate-limits). |
 

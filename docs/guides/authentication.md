@@ -25,6 +25,8 @@ The sections below cover per-company API tokens, scopes, request headers, and te
 
 ### Create a token
 
+Per-company API tokens come with the Complete plan or the API and MCP add-on. On any other plan, the API refuses the token with `403` and the message "API keys aren't included in the KISS plan for …". Ask KISS to add API access to your plan.
+
 Create a per-company API token in the KISS web admin portal:
 
 1. Sign in to the [KISS Dashboard](https://app.keepitsimplestorage.com) and open **Company Settings**.
