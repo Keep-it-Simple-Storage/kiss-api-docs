@@ -146,22 +146,29 @@ curl -X POST https://api-app.keepitsimplestorage.com/api/v2/auth/tenant-tokens \
 }
 ```
 
-Eight things to build against:
+Things to build against:
 
-- **The token lasts 15 minutes, and a tenant holds one at a time.** It carries the tenant's own authority, nothing of yours. Minting again *is* the refresh, and it ends the tenant's previous token, so mint once per sign-in and share it across that tenant's requests rather than minting per device or per request. Its lifetime is independent of whatever session your own app keeps for that user.
+- **The token lasts 15 minutes.** Minting a replacement ends only the previous KISS session for the same tenant, company, and mode (primary or guest). It does not end direct KISS sign-in. Reuse the current token until renewal rather than minting per device or request.
 - **What the expiry is for.** It limits how long a token that leaks (a log, a stale cache) can fetch new data. It is not what decides whether a tenant may open a lock: that is re-evaluated server-side on every `GET /access`, so a tenant who has moved out or fallen behind gets an empty bundle no matter how fresh their token is. A short lifetime therefore costs you a re-mint, not access.
 - **The token string and the access bundle it fetched are a pair.** The lock keys in `GET /access` are encrypted against the token that requested them, so the SDK needs that same string to unwrap a key — including after the token has expired for API calls, which is what makes an offline tap work hours later. A bundle without its token cannot be used.
-- **KISS can end the session early.** The token stops working before its 15 minutes when the tenant moves out of their last unit, their account is archived or deactivated, or KISS support ends their sessions. Calls then answer `401`; mint again if the tenant should still be signed in (someone with no unit gets an empty bundle). Keys already on the device keep opening locks offline until it next reaches KISS, so drop the stored bundle when a call answers `401`.
+- **KISS can end the session early.** On `401`, pause lock actions and discard the active bundle. Mint again only if the user is still eligible. A device already offline cannot learn about a revocation: apply the [offline deadlines](/guides/white-label/quickstart#offline-access) before allowing any tap.
 - **`tenants:auth` is a separate per-company scope.** Neither `tenants:read`, `tenants:write`, nor the unit scopes (`units:read`, `units:write`, `pms:read`, `pms:write`) imply it, and a multi-company partner key cannot substitute for a `tenants:auth` company key. Create a per-company API token with `tenants:auth` explicitly enabled, or ask KISS to add it.
-- **The tenant must already exist in KISS and carry your id.** An id your token cannot reach — another company, a location outside a location-scoped token, an archived account, or an id KISS has never seen — answers `404`. Attach your id to an account that has none with [`PATCH /tenants/{tenant_id}`](/reference/v-2-tenants-patch) first.
+- **A primary tenant must already exist in KISS and carry your external ID.** An ID your token cannot reach answers `404`. Attach your ID to an account that has none with [`PATCH /tenants/{tenant_id}`](/reference/v-2-tenants-patch) first.
 - **`409 tenant_profile_ambiguous`** means two separate tenant accounts your token reaches carry that id, so there is no single person to sign in. Reconcile the duplicate ids on your side, or ask your KISS contact to merge the records. A tenant renting at several of your locations under one id is unaffected and signs in normally.
-- **What the session reaches.** It is the tenant's own session for reading access and opening locks: `GET /access`, their own units and entry points, and the log endpoints. It is deliberately *not* allowed to make a payment (`POST /units/{unit_id}/payments` answers `403`), cannot switch to another tenant account, and reaches nothing on the partner or manager surface.
+- **What a primary session reaches.** Use it for `GET /access`, SDK activity logs, and [managing guest shares](/guides/white-label/quickstart#guests) on units the tenant owns. It cannot make payments, switch accounts, or use partner or manager endpoints.
 
 | Status | Meaning |
 | --- | --- |
 | `403 Forbidden` | The token lacks the `tenants:auth` scope |
-| `404 Not Found` | No tenant with that `external_tenant_id` at a location your token reaches |
-| `409 Conflict` | That id answers for more than one tenant your token can reach |
+| `404 Not Found` | No eligible tenant or guest matches at a location your token reaches |
+| `409 Conflict` | That external ID matches more than one tenant your token can reach |
+| `422 Unprocessable Content` | Supply exactly one selector: `external_tenant_id` or `tenant_id` |
+
+### Mint a guest token
+
+Authenticate the guest in your own app first. From your backend, call the same [`POST /auth/tenant-tokens`](/reference/v-2-auth-tenant-tokens-store) with the company token and `{"tenant_id":"<guest KISS ULID>"}`. Read that ULID from `grantee.id` in the unit's [grant listing](/guides/white-label/quickstart#list-and-remove-guests). Omit `external_tenant_id`. KISS does not send a sign-in code.
+
+The guest needs a current share at a location your company token can reach. The guest session can read the currently shared units and their associated gates and report SDK logs for them. It cannot reach the guest's own rentals or manage anyone's shares. Replacing a guest token leaves their primary session and direct KISS sign-in alone.
 
 ## Rate limits
 
